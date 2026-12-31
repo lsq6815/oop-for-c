@@ -16,7 +16,11 @@
 #define OOP_CLASS_INTERNAL  (1u << 2)
 #define OOP_CLASS_METACLASS (1u << 3)
 
-struct oop_weak_link;
+struct oop_weak_link {
+    id target;
+    struct oop_weak_link *prev;
+    struct oop_weak_link *next;
+};
 
 struct oop_object {
     Class isa;
@@ -125,6 +129,14 @@ void oop_release_raw(id obj);
 /* Autorelease. */
 void oop_autorelease_add(id obj);
 id oop_autorelease_return(id obj);
+
+/* Property accessors (installed by class_addProperty). */
+id oop_property_get_imp(id self, Method _cmd, const id *args, size_t argc);
+id oop_property_set_imp(id self, Method _cmd, const id *args, size_t argc);
+
+/* Weak slots. */
+id oop_weak_load(id *slot);
+void oop_weak_store(id *slot, id new_target);
 
 /* Number helpers. */
 size_t oop_number_to_index(id n);

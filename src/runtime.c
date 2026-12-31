@@ -232,8 +232,15 @@ void class_finalize(Class cls) {
         !(((struct oop_class *)c->superclass)->class_flags & OOP_CLASS_FINALIZED)) {
         class_finalize(c->superclass);
     }
-    size_t size = c->superclass != nil ? ((struct oop_class *)c->superclass)->instance_size : 0;
-    c->instance_size = size;
+    size_t offset = c->superclass != nil
+                        ? ((struct oop_class *)c->superclass)->instance_size
+                        : 0;
+    for (Property p = c->properties; p != nil; p = ((struct oop_property *)p)->next) {
+        struct oop_property *prop = (struct oop_property *)p;
+        prop->offset = offset;
+        offset += sizeof(id);
+    }
+    c->instance_size = offset;
     c->class_flags |= OOP_CLASS_FINALIZED;
 }
 
@@ -430,6 +437,151 @@ Class method_getOwner(Method m) {
 
 int method_returnsOwned(Method m) {
     return as_method(m)->returns_owned;
+}
+
+/* Properties (fields) */
+
+static int valid_property_name(const char *name) {
+    if (name == NULL || name[0] < 'a' || name[0] > 'z') return 0;
+    for (const char *p = name + 1; *p != '\0'; p++) {
+        char ch = *p;
+        int ok = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+                 (ch >= '0' && ch <= '9') || ch == '_';
+        if (!ok) return 0;
+    }
+    return 1;
+}
+
+static Property find_own_property(Class cls, const char *name) {
+    for (Property p = ((struct oop_class *)cls)->properties; p != nil;
+         p = ((struct oop_property *)p)->next) {
+        if (strcmp(((struct oop_property *)p)->name, name) == 0) return p;
+    }
+    return nil;
+}
+
+Property class_addProperty(Class cls, const char *name, unsigned attrs) {
+    oop_ensure_init();
+    require_class(cls, "class_addProperty");
+    struct oop_class *c = (struct oop_class *)cls;
+    if (c->class_flags & OOP_CLASS_METACLASS) {
+        oop_fatal("class_addProperty: receiver \"%s\" is a metaclass", c->name);
+    }
+    if (c->class_flags & OOP_CLASS_FINALIZED) {
+        oop_fatal("class_addProperty: class \"%s\" is already finalized", c->name);
+    }
+    if (attrs != OOP_PROP_STRONG && attrs != OOP_PROP_WEAK &&
+        attrs != OOP_PROP_COPY && attrs != OOP_PROP_ASSIGN) {
+        oop_fatal("class_addProperty: invalid attributes %u for \"%s\"",
+                  attrs, name != NULL ? name : "(null)");
+    }
+    if (!valid_property_name(name)) {
+        oop_fatal("class_addProperty: invalid property name \"%s\" in class \"%s\"",
+                  name != NULL ? name : "(null)", c->name);
+    }
+    for (Class k = cls; k != nil; k = ((struct oop_class *)k)->superclass) {
+        if (find_own_property(k, name) != nil) {
+            oop_fatal("class_addProperty: duplicate property \"%s\" in class \"%s\"",
+                      name, c->name);
+        }
+    }
+
+    SEL getter_sel = sel(name);
+    size_t len = strlen(name);
+    char *setter_name = malloc(len + sizeof("set:"));
+    if (!setter_name) oop_fatal("out of memory");
+    memcpy(setter_name, "set", 3);
+    setter_name[3] = (char)(name[0] - 'a' + 'A');
+    memcpy(setter_name + 4, name + 1, len - 1);
+    setter_name[len + 3] = ':';
+    setter_name[len + 4] = '\0';
+    SEL setter_sel = sel_registerName(setter_name);
+    free(setter_name);
+
+    if (find_own_method(cls, getter_sel) != NULL ||
+        find_own_method(cls, setter_sel) != NULL) {
+        oop_fatal("class_addProperty: accessor for property \"%s\" already exists in class \"%s\"",
+                  name, c->name);
+    }
+
+    struct oop_property *p = calloc(1, sizeof(*p));
+    if (!p) oop_fatal("out of memory");
+    p->base.isa = PropertyClass;
+    p->base.refcount = 0;
+    p->base.flags = OOP_OBJ_IMMORTAL;
+    p->base.weak_targets = NULL;
+    p->name = oop_strdup(name);
+    p->attrs = attrs;
+    p->offset = 0;
+    p->owner = cls;
+    p->getter = nil;
+    p->setter = nil;
+    p->next = nil;
+
+    if (c->properties == nil) {
+        c->properties = (Property)p;
+    } else {
+        Property tail = c->properties;
+        while (((struct oop_property *)tail)->next != nil) {
+            tail = ((struct oop_property *)tail)->next;
+        }
+        ((struct oop_property *)tail)->next = (Property)p;
+    }
+
+    struct oop_method *getter = (struct oop_method *)oop_new_method(
+        cls, getter_sel, oop_property_get_imp, OOP_RETURNS_NOT_OWNED, (Property)p);
+    getter->next = c->methods;
+    c->methods = (Method)getter;
+    struct oop_method *setter = (struct oop_method *)oop_new_method(
+        cls, setter_sel, oop_property_set_imp, OOP_RETURNS_NOT_OWNED, (Property)p);
+    setter->next = c->methods;
+    c->methods = (Method)setter;
+    p->getter = (Method)getter;
+    p->setter = (Method)setter;
+    return (Property)p;
+}
+
+Property class_getProperty(Class cls, const char *name) {
+    oop_ensure_init();
+    require_class(cls, "class_getProperty");
+    if (name == NULL) oop_fatal("class_getProperty: NULL property name");
+    for (Class k = cls; k != nil; k = ((struct oop_class *)k)->superclass) {
+        Property p = find_own_property(k, name);
+        if (p != nil) return p;
+    }
+    return nil;
+}
+
+static struct oop_property *as_property(Property prop) {
+    if (prop == nil || object_getClass(prop) != PropertyClass) {
+        oop_fatal("invalid Property object");
+    }
+    return (struct oop_property *)prop;
+}
+
+const char *property_getName(Property p) {
+    return as_property(p)->name;
+}
+
+unsigned property_getAttributes(Property p) {
+    return as_property(p)->attrs;
+}
+
+size_t property_getOffset(Property p) {
+    struct oop_property *prop = as_property(p);
+    if (!(((struct oop_class *)prop->owner)->class_flags & OOP_CLASS_FINALIZED)) {
+        oop_fatal("property_getOffset: owning class \"%s\" is not finalized",
+                  ((struct oop_class *)prop->owner)->name);
+    }
+    return prop->offset;
+}
+
+Method property_getGetter(Property p) {
+    return as_property(p)->getter;
+}
+
+Method property_getSetter(Property p) {
+    return as_property(p)->setter;
 }
 
 /* Hashing */

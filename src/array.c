@@ -124,17 +124,52 @@ static id array_remove_all_objects(id self, Method _cmd, const id *args, size_t 
     return nil;
 }
 
+/* Copies the current element list into a fresh C array, taking a +1 retain
+   on every element. No user callbacks run here, so the source array cannot
+   mutate during the copy. Callers iterate only the snapshot and release it
+   with release_snapshot() once all element callbacks have finished. */
+static id *snapshot_items(struct oop_array *a, size_t *out_n) {
+    size_t n = a->count;
+    *out_n = n;
+    if (n == 0) return NULL;
+    id *snap = malloc(n * sizeof(id));
+    if (!snap) oop_fatal("out of memory snapshotting array");
+    for (size_t i = 0; i < n; i++) {
+        snap[i] = a->items[i];
+        oop_retain_raw(snap[i]);
+    }
+    return snap;
+}
+
+static void release_snapshot(id *snap, size_t n) {
+    if (!snap) return;
+    for (size_t i = 0; i < n; i++) {
+        oop_release_raw(snap[i]);
+    }
+    free(snap);
+}
+
 static id array_contains_object(id self, Method _cmd, const id *args, size_t argc) {
     (void)_cmd; (void)argc;
     struct oop_array *a = as_array(self, "containsObject:");
     id target = args[0];
     if (target == nil) oop_fatal("containsObject: nil object");
-    for (size_t i = 0; i < a->count; i++) {
-        if (unbox_bool(send(a->items[i], sel("isEqual:"), target))) {
-            return oop_autorelease_return(box_bool(true));
+    oop_retain_raw(self);
+    oop_retain_raw(target);
+    size_t n;
+    id *snap = snapshot_items(a, &n);
+    bool found = false;
+    for (size_t i = 0; i < n; i++) {
+        if (unbox_bool(send(snap[i], sel("isEqual:"), target))) {
+            found = true;
+            break;
         }
     }
-    return oop_autorelease_return(box_bool(false));
+    id result = oop_autorelease_return(box_bool(found));
+    release_snapshot(snap, n);
+    oop_release_raw(target);
+    oop_release_raw(self);
+    return result;
 }
 
 static id array_is_equal(id self, Method _cmd, const id *args, size_t argc) {
@@ -144,27 +179,44 @@ static id array_is_equal(id self, Method _cmd, const id *args, size_t argc) {
     if (other == nil || !oop_is_kind_of(other, Array)) {
         return oop_autorelease_return(box_bool(false));
     }
-    struct oop_array *b = (struct oop_array *)other;
-    if (a->count != b->count) {
-        return oop_autorelease_return(box_bool(false));
+    if (self == other) {
+        return oop_autorelease_return(box_bool(true));
     }
-    for (size_t i = 0; i < a->count; i++) {
-        if (!unbox_bool(send(a->items[i], sel("isEqual:"), b->items[i]))) {
-            return oop_autorelease_return(box_bool(false));
+    struct oop_array *b = (struct oop_array *)other;
+    oop_retain_raw(self);
+    oop_retain_raw(other);
+    size_t na, nb;
+    id *snap_a = snapshot_items(a, &na);
+    id *snap_b = snapshot_items(b, &nb);
+    bool equal = (na == nb);
+    for (size_t i = 0; equal && i < na; i++) {
+        if (!unbox_bool(send(snap_a[i], sel("isEqual:"), snap_b[i]))) {
+            equal = false;
         }
     }
-    return oop_autorelease_return(box_bool(true));
+    id result = oop_autorelease_return(box_bool(equal));
+    release_snapshot(snap_a, na);
+    release_snapshot(snap_b, nb);
+    oop_release_raw(other);
+    oop_release_raw(self);
+    return result;
 }
 
 static id array_hash(id self, Method _cmd, const id *args, size_t argc) {
     (void)_cmd; (void)args; (void)argc;
     struct oop_array *a = as_array(self, "hash");
-    uint64_t h = (uint64_t)a->count;
-    for (size_t i = 0; i < a->count; i++) {
-        uint64_t elem_hash = (uint64_t)unbox_ullong(send(a->items[i], sel("hash")));
+    oop_retain_raw(self);
+    size_t n;
+    id *snap = snapshot_items(a, &n);
+    uint64_t h = (uint64_t)n;
+    for (size_t i = 0; i < n; i++) {
+        uint64_t elem_hash = (uint64_t)unbox_ullong(send(snap[i], sel("hash")));
         h = h * 31u + elem_hash;
     }
-    return oop_autorelease_return(box_ullong((unsigned long long)h));
+    id result = oop_autorelease_return(box_ullong((unsigned long long)h));
+    release_snapshot(snap, n);
+    oop_release_raw(self);
+    return result;
 }
 
 /* Appends a C string literal to a mutable String via a temporary +1 String. */
@@ -177,15 +229,21 @@ static void append_cstr(id str, const char *cstr) {
 static id array_description(id self, Method _cmd, const id *args, size_t argc) {
     (void)_cmd; (void)args; (void)argc;
     struct oop_array *a = as_array(self, "description");
+    oop_retain_raw(self);
+    size_t n;
+    id *snap = snapshot_items(a, &n);
     id result = send(send(String, sel("alloc")), sel("init"));
     append_cstr(result, "[");
-    for (size_t i = 0; i < a->count; i++) {
+    for (size_t i = 0; i < n; i++) {
         if (i > 0) append_cstr(result, ", ");
-        id desc = send(a->items[i], sel("description"));
+        id desc = send(snap[i], sel("description"));
         send(result, sel("appendString:"), desc);
     }
     append_cstr(result, "]");
-    return oop_autorelease_return(result);
+    id autoreleased = oop_autorelease_return(result);
+    release_snapshot(snap, n);
+    oop_release_raw(self);
+    return autoreleased;
 }
 
 static id array_copy(id self, Method _cmd, const id *args, size_t argc) {

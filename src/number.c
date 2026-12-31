@@ -1,5 +1,6 @@
 #include "oop_internal.h"
 #include <float.h>
+#include <stdio.h>
 #include <string.h>
 
 static int eq_sd(long long s, double d) {
@@ -96,10 +97,31 @@ static id number_copy(id self, Method _cmd, const id *args, size_t argc) {
     return self;
 }
 
+static id number_description(id self, Method _cmd, const id *args, size_t argc) {
+    (void)_cmd; (void)args; (void)argc;
+    const struct oop_number *n = (const struct oop_number *)self;
+    char buf[64];
+    switch (n->kind) {
+    case OOP_NUMBER_SIGNED:
+        snprintf(buf, sizeof buf, "%lld", n->value.s);
+        break;
+    case OOP_NUMBER_UNSIGNED:
+        snprintf(buf, sizeof buf, "%llu", n->value.u);
+        break;
+    case OOP_NUMBER_DOUBLE:
+        snprintf(buf, sizeof buf, "%.17g", n->value.d);
+        break;
+    default:
+        oop_fatal("number description: invalid kind");
+    }
+    return oop_autorelease_return(string_from_cstr(buf));
+}
+
 void oop_number_install(void) {
     ((struct oop_class *)Number)->instance_size = sizeof(struct oop_number);
     class_addMethod(Number, sel("isEqual:"), number_is_equal, OOP_OWNERSHIP_AUTO);
     class_addMethod(Number, sel("hash"), number_hash, OOP_OWNERSHIP_AUTO);
     class_addMethod(Number, sel("copy"), number_copy, OOP_OWNERSHIP_AUTO);
+    class_addMethod(Number, sel("description"), number_description, OOP_OWNERSHIP_AUTO);
     oop_finalize_builtin(Number);
 }

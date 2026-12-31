@@ -1,4 +1,58 @@
 #include "oop/oop.h"
 #include "test_harness.h"
+#include <limits.h>
+#include <string.h>
 
-void oop_register_abstract_values_tests(void) { }
+static id make_pool(void) { return send(send(AutoreleasePool, sel("alloc")), sel("init")); }
+static const char *desc_cstr(id obj) { return string_cstr(send(obj, sel("description"))); }
+static id dummy_self(id self, Method _cmd, const id *args, size_t argc) { (void)_cmd; (void)args; (void)argc; return self; }
+
+static void test_descriptions(void) {
+    oop_runtime_init();
+    id pool = make_pool();
+    Class thing = class_create("T7Thing", Object);
+    id o = send(thing, sel("new"));
+    const char *od = desc_cstr(o);
+    TEST_ASSERT(strstr(od, "T7Thing") != NULL);
+    send(o, sel("release"));
+    id n = box_int(-42); TEST_ASSERT(strcmp(desc_cstr(n), "-42") == 0); send(n, sel("release"));
+    n = box_double(1.5); TEST_ASSERT(strcmp(desc_cstr(n), "1.5") == 0); send(n, sel("release"));
+    n = box_ullong(ULLONG_MAX); TEST_ASSERT(strcmp(desc_cstr(n), "18446744073709551615") == 0); send(n, sel("release"));
+    id p = box_ptr((void *)(uintptr_t)0x1234); TEST_ASSERT(strcmp(desc_cstr(p), "0x1234") == 0); send(p, sel("release"));
+    p = box_ptr(NULL); TEST_ASSERT(strcmp(desc_cstr(p), "0x0") == 0); send(p, sel("release"));
+    TEST_ASSERT(strcmp(desc_cstr(null_object()), "<Null>") == 0);
+    send(pool, sel("drain"));
+}
+static void test_value_required_selectors_pass(void) {
+    oop_runtime_init();
+    id pool = make_pool();
+    Class good = class_create("T7GoodValue", Value);
+    class_addMethod(good, sel("isEqual:"), dummy_self, OOP_OWNERSHIP_AUTO);
+    class_addMethod(good, sel("hash"), dummy_self, OOP_OWNERSHIP_AUTO);
+    class_addMethod(good, sel("copy"), dummy_self, OOP_OWNERSHIP_AUTO);
+    class_addMethod(good, sel("description"), dummy_self, OOP_OWNERSHIP_AUTO);
+    class_finalize(good);
+    TEST_ASSERT(class_isFinalized(good));
+    id v = send(good, sel("new"));
+    TEST_ASSERT(v != nil);
+    TEST_ASSERT_PTR_EQ(send(v, sel("class")), good);
+    send(v, sel("release"));
+    id n = box_int(1);
+    TEST_ASSERT_INT_EQ(unbox_bool(send(n, sel("isKindOf:"), Value)), 1);
+    send(n, sel("release"));
+    send(pool, sel("drain"));
+}
+static void test_abort_value_missing_description(void) {
+    oop_runtime_init();
+    Class bad = class_create("T7BadValue", Value);
+    class_addMethod(bad, sel("isEqual:"), dummy_self, OOP_OWNERSHIP_AUTO);
+    class_addMethod(bad, sel("hash"), dummy_self, OOP_OWNERSHIP_AUTO);
+    class_addMethod(bad, sel("copy"), dummy_self, OOP_OWNERSHIP_AUTO);
+    class_finalize(bad);
+}
+
+void oop_register_abstract_values_tests(void) {
+    oop_test_add("descriptions", test_descriptions, 0);
+    oop_test_add("value_required_selectors_pass", test_value_required_selectors_pass, 0);
+    oop_test_add("abort_value_missing_description", test_abort_value_missing_description, 1);
+}

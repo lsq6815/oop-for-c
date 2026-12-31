@@ -1,0 +1,6 @@
+build/
+.worktrees/
+.superpowers/
+*.exe
+*.obj
+*.o

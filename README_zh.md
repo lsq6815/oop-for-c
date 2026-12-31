@@ -45,6 +45,38 @@ powershell -File scripts/run.ps1 bench
 
 两个脚本都支持 `--no-color` / `-NoColor`（以及强制上色的 `--color` / `-Color`）；输出被重定向或设置了 `NO_COLOR` 时也会自动关闭颜色。基准耗时会在 `ns`、`us`、`ms`、`s` 之间自动换算，并按单位使用不同颜色（青、绿、黄、品红）。脚本返回底层测试/基准的退出码。不带 `--machine` 时，`oop_tests` 和 `oop_bench` 仍保持原来的可读纯文本输出，CTest 继续使用该模式。
 
+## 代码质量与 Git hooks
+
+仓库内置统一的质量检查链，把纯 C11、公开头边界和测试注册等约定变成机器门禁（检查脚本只用 Python 标准库，C 库本身不依赖 Python）。
+
+前置依赖：
+- Python 3、`pre-commit`（`python -m pip install pre-commit` 或 `scoop install python` 后安装）。
+- LLVM 23（`clang-format` 和 `clang-tidy`）。Windows 上可直接用 Scoop 安装 MinGW 原生版：`scoop install mingw-mstorsjo-llvm-ucrt`。**装完 LLVM 后请重开终端刷新 `PATH`**；也可通过环境变量 `CLANG_FORMAT` / `CLANG_TIDY` 指定二进制路径或命令名。
+
+一次性安装本地 Git hooks（自动同时安装 `pre-commit` 和 `pre-push`，纯本地 `repo: local` 配置，不克隆外部 hook 仓库）：
+
+```sh
+pre-commit install
+```
+
+- `git commit` 时（快检改动文件，通常几秒内完成，不自动改写文件）：检查改动 `.c/.h` 的 `clang-format` 格式、项目契约规则，以及文本行尾空白/末尾换行。若格式检查失败，运行 `python scripts/quality.py format` 写回格式化后重新 `git add`。
+- `git push` 前（全量、任一步失败即短路）：全量卫生检查、契约检查、`clang-format` 检查、并发 `clang-tidy`，随后完整 CMake Debug 构建与 `ctest`（包含 `oop_tests` 和 `oop_demo`）。
+- 特殊紧急情况可用 `git commit --no-verify` / `git push --no-verify` 临时跳过，CI 仍会全量兜底。
+
+日常手动命令（也可使用 CMake target）：
+
+| 命令 | 作用 | 对应 CMake target |
+|---|---|---|
+| `python scripts/quality.py format` | 写回格式化所有跟踪的 `.c/.h` | `cmake --build build --target format` |
+| `python scripts/quality.py format-check` | 只检查格式不改文件 | `cmake --build build --target format-check` |
+| `python scripts/quality.py lint` | 并发运行全量 `clang-tidy`（告警即失败） | `cmake --build build --target lint` |
+| `python scripts/quality.py contracts` | 检查头白名单/公开头边界/禁扩展与平台宏/测试注册等 | `cmake --build build --target check-contracts` |
+| `python scripts/quality.py pre-push` | 本地跑一遍完整推送前门禁 | — |
+
+项目契约规则（`scripts/check_contracts.py`）与 AGENTS.md 硬约束一致：仅允许 ISO C11 标准头（明确禁 `<threads.h>`、`<stdatomic.h>`）和公共头 `oop/oop.h`；`tests/`、`bench/`、`examples/` 不得包含 `oop_internal.h` 或越界路径头；禁止 GNU/C23 扩展（`typeof`、`__attribute__`、`__int128`、`##__VA_ARGS__` 等）；`src/` 与 `include/` 禁止 `_WIN32`/`__linux__` 等平台宏；所有 `oop_register_*_tests` 必须在 `test_main.c` 声明并调用。契约 linter 与 `quality.py` 的脚本自测命令为 `python scripts/test_check_contracts.py` 和 `python scripts/test_quality.py`。
+
+`.clang-tidy` 与 `.clang-format` 的规则例外及少数带理由的单行 `NOLINTNEXTLINE`（须保持整行不超过 100 列，避免被格式化折行后失效）都在配置文件和源码中有注释说明。GitHub Actions（`.github/workflows/quality.yml`）在推送/PR 上运行同一套 LLVM 23 lint 门禁，并在 Ubuntu + Windows 上用 Ninja + GCC 跑 `ctest`。
+
 ## 性能基准
 
 `oop_bench` 用自写的 C11 基准驱动测量运行时性能：每个用例先预热，自动校准到单次采样约 100 ms，采样 3 次后取中位数，输出 `ns/op` 和 `Mops/s`。性能数据只在优化构建下有参考意义，请使用 Release 配置：

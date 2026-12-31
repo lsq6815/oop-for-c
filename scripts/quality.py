@@ -69,6 +69,10 @@ def find_tool(env_name: str, exe_name: str) -> str | None:
     override = os.environ.get(env_name)
     if override and Path(override).is_file():
         return override
+    if override:
+        override_found = shutil.which(override)
+        if override_found:
+            return override_found
 
     found = shutil.which(exe_name)
     if found:

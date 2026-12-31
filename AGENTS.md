@@ -51,6 +51,21 @@ ctest --test-dir build --output-on-failure
 - `CMakeLists.txt` uses `file(GLOB CONFIGURE_DEPENDS src/*.c tests/*.c)`, so new `src/*.c` or `tests/*.c` files are picked up after reconfiguring. When `examples/person_demo.c` exists, an `oop_demo` target is built and registered with CTest.
 - Changes to library code must add or update tests and run the full `ctest` (it takes about 15–20 seconds because of the abort-child tests). If the visible behavior changes, run `oop_demo` manually as well. Never claim completion after only a single test passes.
 
+## Code Quality Tooling
+
+- Toolchain: Python 3 (stdlib-only scripts in `scripts/`), `pre-commit`, and LLVM 23 (`clang-format`, `clang-tidy`). On Windows Scoop LLVM (`scoop install mingw-mstorsjo-llvm-ucrt`) provides a MinGW-native `clang-tidy` that matches GCC headers. Reopen the terminal after installing LLVM to refresh `PATH`; `CLANG_FORMAT` / `CLANG_TIDY` can override the tool path or command name, and `quality.py` also re-reads Windows registry `PATH` as a fallback.
+- One-time setup: run `pre-commit install` in the repo root (installs both `pre-commit` and `pre-push` hooks; `.pre-commit-config.yaml` is 100% `repo: local`, so hooks need no network). Do not point `core.hooksPath` elsewhere.
+- Hook split:
+  - `pre-commit` (changed files, fast, non-mutating): `clang-format --dry-run -Werror`, contract linter on changed `.c/.h` (and CMake checks when `CMakeLists.txt` changes), and trailing-whitespace/final-newline hygiene.
+  - `pre-push` (full, short-circuiting): hygiene + contracts + `format-check` + parallel `lint`, then CMake Debug configure/build and full `ctest` (`oop_tests` + `oop_demo`).
+- Unified runner: `python scripts/quality.py <format|format-check|lint|contracts|hygiene|test|pre-push|all>`. CMake custom targets `format`, `format-check`, `lint` and `check-contracts` exist when Python3 is found and are not part of the default build.
+- Contract linter (`scripts/check_contracts.py`, comments/strings stripped before token scans):
+  - Headers: ISO C11 standard headers only (no `<threads.h>`, `<stdatomic.h>`) plus `oop/oop.h` (angle or quoted form). Quoted local headers without path separators: `src/` and `include/` allow simple `.h` names; `tests/` only `test_harness.h`; `bench/` only `bench_harness.h`; `examples/` none. Never include `oop_internal.h` or `../` from `tests/`, `bench/`, or `examples/`.
+  - Bans: `typeof`, `__attribute__`, `__declspec`, `__int128`, `asm`/`__asm__`, `__builtin_*`, `##__VA_ARGS__`, `__VA_OPT__`; platform macros (`_WIN32`, `__linux__`, etc.) in `src/` and `include/`.
+  - Invariants: every `oop_register_*_tests` definition must be declared and called in `tests/test_main.c`; `IMP` typedef keeps `(id self, Method cmd, const id *args, size_t argc)`; `CMakeLists.txt` keeps C11, extensions OFF and `-Wall -Wextra -Wpedantic -Werror`.
+- Suppressions: prefer fixing warnings cleanly. Use a justified `// NOLINTNEXTLINE(check1,check2): short reason` kept under 100 columns on a single line so clang-format never wraps it away from the next line. Keep `.clang-tidy` exclusions minimal and justified in comments.
+- Self-tests for the Python tooling: `python scripts/test_check_contracts.py` and `python scripts/test_quality.py` (CI runs these too).
+
 ## Test Conventions
 
 - The harness lives in `tests/test_harness.h` / `tests/test_harness.c`. Each test module provides `void oop_register_<area>_tests(void)` and is called from `tests/test_main.c`. All current modules are wired up; a new module needs a declaration and call in `test_main.c`.
@@ -78,3 +93,4 @@ ctest --test-dir build --output-on-failure
 3. Does `cmake --build build` produce zero warnings, and does `ctest --test-dir build --output-on-failure` pass completely (including `oop_demo`)?
 4. Did you avoid compiler extensions, platform APIs, third-party dependencies, and any opening for user-written structs/vtables?
 5. Are memory, reference counts, weak links, and autorelease balanced? Do callback and reentrancy paths satisfy the invariants above?
+6. Does `python scripts/quality.py pre-push` pass completely (or at minimum `format-check`, `contracts`, `lint`, build and `ctest`)?

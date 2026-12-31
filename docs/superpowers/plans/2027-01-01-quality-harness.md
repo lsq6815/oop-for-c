@@ -338,7 +338,7 @@ git commit -m "feat: add CMake quality targets and local pre-commit hooks" -- CM
 - Consumes: `scripts/quality.py`、`scripts/test_check_contracts.py` 的所有 CLI 用法。
 - Produces: 推送后 GitHub 上自动运行的 `quality.yml`（`lint` 与 `build-test` 两个 job）。
 
-- [ ] **Step 1: 编写 `.github/workflows/quality.yml`**
+- [x] **Step 1: 编写 `.github/workflows/quality.yml`**
 
 要点：
 - `on: [push, pull_request]`（或 `push: branches: [main]` + `pull_request`）。
@@ -358,7 +358,7 @@ git commit -m "feat: add CMake quality targets and local pre-commit hooks" -- CM
   - 配置命令使用 Ninja + GCC：Linux 直接用 `cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_BUILD_TYPE=Debug`；Windows 步骤先用 bash 或 PowerShell 找到 mingw64 的 `gcc.exe`（GitHub `windows-latest` 自带 `C:\msys64\mingw64\bin` 或 `mingw32`，步骤中将该目录 prepend 到 `$env:GITHUB_PATH`），再运行相同 CMake 配置、`cmake --build build` 和 `ctest --test-dir build --output-on-failure`。
 - YAML 中不得含语法错误；用 Python（可复用 pre-commit 依赖的 yaml 解析器，或用 `pre-commit validate-config` 之外的方式验证，例如 `python -c "import sys; sys.path.insert(0, ...)"` 或直接 `pip` 不装新包——pre-commit 自带 `ruamel`/`yaml` 模块可直接 import 验证）解析该 YAML 文件确认合法。注意若用 PyYAML/`ruamel` 解析，`on:` 键在 YAML 1.1 会被解析成布尔 `True`，不影响语法合法性验证。
 
-- [ ] **Step 2: 更新 README.md、README_zh.md、AGENTS.md**
+- [x] **Step 2: 更新 README.md、README_zh.md、AGENTS.md**
 
 - `README_zh.md` 与 `README.md`：在“格式化运行脚本 / Pretty output runner scripts”附近新增“代码质量与 Git hooks / Code quality and Git hooks”小节：
   - 依赖：Python 3、pre-commit、LLVM 23（Scoop 安装命令 `scoop install mingw-mstorsjo-llvm-ucrt` 或任意 LLVM 23 工具链）；安装 LLVM 后**重开终端**刷新 PATH。
@@ -372,7 +372,7 @@ git commit -m "feat: add CMake quality targets and local pre-commit hooks" -- CM
   - 在 `## Pre-Completion Checklist` 中加一项：新代码已通过 `format-check`、`contracts` 和 `lint`。
   - 英文与 AGENTS.md 现有语言保持一致（AGENTS.md 当前是英文，新增小节写英文）。
 
-- [ ] **Step 3: 全量收尾验证（最终证据）**
+- [x] **Step 3: 全量收尾验证（最终证据）**
 
 Run（仓库根）:
 - `python scripts/test_check_contracts.py -v`
@@ -387,7 +387,7 @@ Run（仓库根）:
 
 Expected: 所有命令退出码 0，`git status` 干净（除待提交的 Task 4 文件外无垃圾文件）。
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 ```bash
 git add -- .github/workflows/quality.yml README.md README_zh.md AGENTS.md

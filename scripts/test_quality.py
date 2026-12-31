@@ -34,6 +34,17 @@ class FindToolTests(unittest.TestCase):
             ):
                 self.assertEqual(quality.find_tool("CLANG_TIDY", "clang-tidy.exe"), str(exe))
 
+    def test_env_override_command_name_resolved_via_which(self) -> None:
+        def fake_which(name: str):
+            return "/usr/bin/clang-tidy-23" if name == "clang-tidy-23" else None
+
+        with mock.patch.dict(os.environ, {"CLANG_TIDY": "clang-tidy-23"}, clear=False), mock.patch(
+            "shutil.which", side_effect=fake_which
+        ):
+            self.assertEqual(
+                quality.find_tool("CLANG_TIDY", "clang-tidy"), "/usr/bin/clang-tidy-23"
+            )
+
     def test_missing_tool_returns_none(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             with mock.patch.dict(os.environ, {}, clear=True), mock.patch(

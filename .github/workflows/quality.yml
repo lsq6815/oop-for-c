@@ -1,0 +1,60 @@
+name: quality
+
+'on':
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint:
+    name: Format, contract and clang-tidy checks (LLVM 23)
+    runs-on: ubuntu-latest
+    env:
+      CLANG_FORMAT: clang-format-23
+      CLANG_TIDY: clang-tidy-23
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Install LLVM 23 tooling
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          wget -qO- https://apt.llvm.org/llvm.sh | sudo -E bash -s 23
+          sudo apt-get install -y clang-format-23 clang-tidy-23
+          clang-format-23 --version
+          clang-tidy-23 --version
+      - name: Run Python script unit tests
+        run: |
+          python3 scripts/test_check_contracts.py -v
+          python3 scripts/test_quality.py -v
+      - name: Run repository quality gates
+        run: |
+          python3 scripts/quality.py hygiene
+          python3 scripts/quality.py contracts
+          python3 scripts/quality.py format-check
+          python3 scripts/quality.py lint
+
+  build-test:
+    name: Build and ctest (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prefer MSYS2 UCRT64 GCC on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $gccDir = 'C:\msys64\ucrt64\bin'
+          if (-not (Test-Path "$gccDir\gcc.exe")) { $gccDir = 'C:\msys64\mingw64\bin' }
+          "$gccDir" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      - name: Configure, build and run ctest
+        shell: bash
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_BUILD_TYPE=Debug
+          cmake --build build
+          ctest --test-dir build --output-on-failure

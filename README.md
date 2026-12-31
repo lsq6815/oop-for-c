@@ -45,6 +45,38 @@ powershell -File scripts/run.ps1 bench
 
 Both scripts accept `--no-color` / `-NoColor` (and `--color` / `-Color` to force colors); colors also turn off automatically when output is redirected or `NO_COLOR` is set. Benchmark timings automatically switch between `ns`, `us`, `ms` and `s`, with a distinct color per unit (cyan, green, yellow, magenta). The scripts return the underlying test/benchmark exit code. Without `--machine`, `oop_tests` and `oop_bench` keep their plain human-readable output, and CTest continues to use that mode.
 
+## Code quality and Git hooks
+
+The repository enforces a single quality toolchain (scripts use the Python standard library only; the C library itself has no Python dependency).
+
+Prerequisites:
+- Python 3 and `pre-commit` (`python -m pip install pre-commit`).
+- LLVM 23 (`clang-format` and `clang-tidy`). On Windows you can install the MinGW-native build via Scoop: `scoop install mingw-mstorsjo-llvm-ucrt`. **Reopen the terminal after installing LLVM** to refresh `PATH`; alternatively point the `CLANG_FORMAT` / `CLANG_TIDY` environment variables at the binaries or command names.
+
+Install the local Git hooks once (installs both `pre-commit` and `pre-push`; all hooks are `repo: local` so no external hook repositories are cloned):
+
+```sh
+pre-commit install
+```
+
+- On `git commit` (fast checks on changed files, typically a few seconds; never rewrites files): `clang-format` check on changed `.c/.h` files, project contract lint, and trailing-whitespace/final-newline hygiene. If formatting fails, run `python scripts/quality.py format` and re-stage.
+- Before `git push` (full scope, short-circuits on the first failure): full hygiene, contract checks, format check, parallel `clang-tidy`, then a full CMake Debug build and `ctest` (`oop_tests` and `oop_demo`).
+- `git commit --no-verify` / `git push --no-verify` bypass hooks only for emergencies; CI still runs every check.
+
+Manual commands and CMake targets:
+
+| Command | Purpose | CMake target |
+|---|---|---|
+| `python scripts/quality.py format` | Rewrite formatting on all tracked `.c/.h` | `cmake --build build --target format` |
+| `python scripts/quality.py format-check` | Check formatting without editing files | `cmake --build build --target format-check` |
+| `python scripts/quality.py lint` | Parallel full `clang-tidy` (warnings fail) | `cmake --build build --target lint` |
+| `python scripts/quality.py contracts` | Header allowlist, boundary, extension/platform bans, test registration | `cmake --build build --target check-contracts` |
+| `python scripts/quality.py pre-push` | Full pre-push gate locally | — |
+
+The contract linter (`scripts/check_contracts.py`) checks the same rules as `AGENTS.md`: only ISO C11 headers (explicitly excluding `<threads.h>` and `<stdatomic.h>`) plus `oop/oop.h`; no `oop_internal.h` or `../` includes outside `src/`; no GNU/C23 extensions (`typeof`, `__attribute__`, `__int128`, `##__VA_ARGS__`, etc.); no platform macros such as `_WIN32` or `__linux__` in `src/` and `include/`; and every `oop_register_*_tests` module declared and called in `test_main.c`. Run the script self-tests with `python scripts/test_check_contracts.py` and `python scripts/test_quality.py`.
+
+`.clang-tidy` exclusions and the few justified `// NOLINTNEXTLINE` comments are documented inline (keep each NOLINT line under 100 columns so clang-format never wraps it off its target line). GitHub Actions (`.github/workflows/quality.yml`) runs the LLVM 23 lint gates on pushes/PRs and runs `ctest` with Ninja + GCC on both Ubuntu and Windows.
+
 ## Benchmarks
 
 `oop_bench` measures the runtime with a self-contained C11 harness: each case is warmed up, auto-calibrated to about 100 ms per sample, measured over three samples, and reported as median ns/op and Mops/s. Performance numbers are only meaningful in an optimized build, so use a Release configuration:

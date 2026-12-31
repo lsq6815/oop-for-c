@@ -1,0 +1,128 @@
+#include "bench_harness.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
+
+#define OOP_BENCH_MAX_CASES 128
+#define OOP_BENCH_SAMPLES 3
+#define OOP_BENCH_TARGET_SECONDS 0.100
+#define OOP_BENCH_MAX_ITERATIONS (1ULL << 40)
+
+typedef struct {
+    OopBenchGroup group;
+    const char *name;
+    uint64_t ops_per_iteration;
+    OopBenchFn fn;
+    OopBenchVerifyFn verify;
+} OopBenchCase;
+
+static OopBenchCase g_cases[OOP_BENCH_MAX_CASES];
+static int g_case_count;
+
+static const char *group_title(OopBenchGroup group) {
+    switch (group) {
+    case OOP_BENCH_GROUP_CORE: return "Core API";
+    case OOP_BENCH_GROUP_RUNTIME: return "Runtime";
+    case OOP_BENCH_GROUP_UTILITY: return "Utility classes";
+    case OOP_BENCH_GROUP_COMPOSITE: return "Composite scenarios";
+    default: return "Unknown";
+    }
+}
+
+void oop_bench_add(OopBenchGroup group, const char *name,
+                   uint64_t ops_per_iteration, OopBenchFn fn,
+                   OopBenchVerifyFn verify) {
+    if (g_case_count >= OOP_BENCH_MAX_CASES) {
+        fprintf(stderr, "bench: too many benchmark cases\n");
+        abort();
+    }
+    if (ops_per_iteration == 0 || fn == NULL) {
+        fprintf(stderr, "bench: invalid benchmark case \"%s\"\n", name);
+        abort();
+    }
+    g_cases[g_case_count].group = group;
+    g_cases[g_case_count].name = name;
+    g_cases[g_case_count].ops_per_iteration = ops_per_iteration;
+    g_cases[g_case_count].fn = fn;
+    g_cases[g_case_count].verify = verify;
+    g_case_count++;
+}
+
+static double now_seconds(void) {
+#if defined(TIME_UTC)
+    struct timespec ts;
+    if (timespec_get(&ts, TIME_UTC) == TIME_UTC) {
+        return (double)ts.tv_sec + (double)ts.tv_nsec / 1000000000.0;
+    }
+#endif
+    return (double)clock() / (double)CLOCKS_PER_SEC;
+}
+
+static double measure(OopBenchFn fn, uint64_t iterations, uint64_t *sink) {
+    double start = now_seconds();
+    fn(iterations, sink);
+    double elapsed = now_seconds() - start;
+    return elapsed > 0.0 ? elapsed : 0.0;
+}
+
+static double median3(double a, double b, double c) {
+    if (a > b) { double t = a; a = b; b = t; }
+    if (b > c) { double t = b; b = c; c = t; }
+    if (a > b) { double t = a; a = b; b = t; }
+    return b;
+}
+
+int bench_run_all(void) {
+    uint64_t sink = 0;
+    int failed = 0;
+    int passed = 0;
+    int last_group = -1;
+    double suite_start = now_seconds();
+
+    for (int i = 0; i < g_case_count; i++) {
+        const OopBenchCase *c = &g_cases[i];
+        if ((int)c->group != last_group) {
+            printf("\n== %s ==\n", group_title(c->group));
+            last_group = (int)c->group;
+        }
+
+        if (c->verify != NULL && !c->verify()) {
+            fprintf(stderr, "FAIL %s: correctness check failed\n", c->name);
+            failed++;
+            continue;
+        }
+        passed++;
+
+        c->fn(1, &sink);
+
+        uint64_t iterations = 1;
+        double elapsed = measure(c->fn, iterations, &sink);
+        while (elapsed < OOP_BENCH_TARGET_SECONDS &&
+               iterations <= OOP_BENCH_MAX_ITERATIONS / 2) {
+            iterations *= 2;
+            elapsed = measure(c->fn, iterations, &sink);
+        }
+
+        double samples[OOP_BENCH_SAMPLES];
+        for (int s = 0; s < OOP_BENCH_SAMPLES; s++) {
+            samples[s] = measure(c->fn, iterations, &sink);
+        }
+        double median = median3(samples[0], samples[1], samples[2]);
+
+        double total_ops = (double)iterations * (double)c->ops_per_iteration;
+        double ns_per_op = median > 0.0 ? median * 1000000000.0 / total_ops : 0.0;
+        double mops = median > 0.0 ? total_ops / median / 1000000.0 : 0.0;
+
+        printf("  %-52s %10.2f ns/op %10.3f Mops/s\n",
+               c->name, ns_per_op, mops);
+        fflush(stdout);
+    }
+
+    double suite_seconds = now_seconds() - suite_start;
+    printf("\nSummary: %d benchmarks, %d passed, %d failed in %.3fs\n",
+           g_case_count, passed, failed, suite_seconds);
+    printf("sink: %llu\n", (unsigned long long)sink);
+    fflush(stdout);
+    return failed != 0 ? 1 : 0;
+}

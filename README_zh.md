@@ -29,6 +29,25 @@ ctest --test-dir build --output-on-failure
 
 `oop_demo` 是完整导览：在运行时组装 `Animal` / `Person` 继承、演示 strong/weak/copy 属性、`sendSuper`、类方法与元类、weak 引用自动变 `nil`、装箱拆箱、容器、嵌套 autorelease pool 和 dealloc 顺序。
 
+## 性能基准
+
+`oop_bench` 用自写的 C11 基准驱动测量运行时性能：每个用例先预热，自动校准到单次采样约 100 ms，采样 3 次后取中位数，输出 `ns/op` 和 `Mops/s`。性能数据只在优化构建下有参考意义，请使用 Release 配置：
+
+```sh
+cmake -S . -B build-release -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_BUILD_TYPE=Release
+cmake --build build-release
+./build-release/oop_bench.exe    # POSIX 上为 ./build-release/oop_bench
+```
+
+基准分为四组：
+
+- **Core API**：装箱/拆箱、指针装箱和 C 字符串桥接等直接 C 函数入口。
+- **Runtime**：`send` 派发、属性访问、对象生命周期、retain/release、自动释放池和方法查找。
+- **工具类**：`String`、`Array`、`Dictionary` 各自的常用操作。
+- **复合场景**：完全通过 `Array` 操作对 `Number` 手写选择排序、基于 `Dictionary` 的小型 FIFO 缓存、对象图构造与释放、重复字符串拼接。
+
+每个用例在计时前都会先做正确性校验。`oop_bench` 是独立可执行文件，不注册到 CTest。
+
 ## 一个小例子
 
 ```c
@@ -95,10 +114,11 @@ int main(void) {
 | `include/oop/oop.h` | 唯一公开头文件：类型、类全局变量、运行时 API、装箱和 String 入口 |
 | `src/` | 运行时与基础类（`runtime.c`、`send.c`、`object.c`、`autorelease_pool.c`、`boxing.c`、`number.c`、`pointer.c`、`null.c`、`string.c`、`array.c`、`dictionary.c`）以及私有 `oop_internal.h` |
 | `tests/` | 自写测试驱动、100+ 个测试用例（含“预期中止”的子进程用例）和独立黑盒 QA 套件 |
+| `bench/` | 自写 C11 基准驱动，以及 Core API、Runtime、工具类和复合场景的基准用例 |
 | `examples/person_demo.c` | 只用公开头文件完成的端到端示例 |
 | `docs/superpowers/specs/2026-12-31-oop-c-runtime-design.md` | 完整设计文档 |
 | `docs/superpowers/plans/2026-12-31-oop-c-runtime.md` | 实现计划与任务说明 |
-| `CMakeLists.txt` | 构建 `oop`、`oop_tests`、`oop_demo` |
+| `CMakeLists.txt` | 构建 `oop`、`oop_tests`、`oop_demo`、`oop_bench` |
 | `AGENTS.md` | 给在本仓库工作的编码 agent 的规则 |
 | `README.md` | 英文 README |
 

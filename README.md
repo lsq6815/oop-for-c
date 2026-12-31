@@ -29,6 +29,25 @@ If Ninja is not installed, omit `-G Ninja -DCMAKE_C_COMPILER=gcc` and use your d
 
 `oop_demo` is a guided tour: it assembles an `Animal` / `Person` hierarchy at runtime, shows strong/weak/copy properties, `sendSuper`, class methods and metaclasses, weak references becoming `nil`, boxing, containers, nested autorelease pools, and deallocation order.
 
+## Benchmarks
+
+`oop_bench` measures the runtime with a self-contained C11 harness: each case is warmed up, auto-calibrated to about 100 ms per sample, measured over three samples, and reported as median ns/op and Mops/s. Performance numbers are only meaningful in an optimized build, so use a Release configuration:
+
+```sh
+cmake -S . -B build-release -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_BUILD_TYPE=Release
+cmake --build build-release
+./build-release/oop_bench.exe    # POSIX: ./build-release/oop_bench
+```
+
+The benchmark groups are:
+
+- **Core API**: direct C entry points for boxing/unboxing, pointer boxing and C string bridging.
+- **Runtime**: `send` dispatch, property access, object lifecycle, retain/release, autorelease pools and method lookup.
+- **Utility classes**: individual `String`, `Array` and `Dictionary` operations.
+- **Composite scenarios**: hand-written selection sort performed on an `Array` of `Number` objects, a small `Dictionary`-backed FIFO cache, an object graph build/teardown, and repeated string concatenation.
+
+Every case runs a correctness check before timing. `oop_bench` is a standalone executable and is not registered with CTest.
+
 ## A tiny example
 
 ```c
@@ -95,10 +114,11 @@ After finalization no more fields can be added, but methods can still be added o
 | `include/oop/oop.h` | The only public header: types, class globals, runtime API, boxing and string entry points |
 | `src/` | Runtime and base classes (`runtime.c`, `send.c`, `object.c`, `autorelease_pool.c`, `boxing.c`, `number.c`, `pointer.c`, `null.c`, `string.c`, `array.c`, `dictionary.c`) plus private `oop_internal.h` |
 | `tests/` | Self-written test harness and 100+ test cases, including abort-in-subprocess cases and an independent black-box QA suite |
+| `bench/` | Self-written C11 microbenchmark harness and benchmark cases for Core API, Runtime, utility classes and composite scenarios |
 | `examples/person_demo.c` | Complete end-to-end demo using only the public header |
 | `docs/superpowers/specs/2026-12-31-oop-c-runtime-design.md` | Full design document (Chinese) |
 | `docs/superpowers/plans/2026-12-31-oop-c-runtime.md` | Implementation plan and task rationale (Chinese) |
-| `CMakeLists.txt` | Builds `oop`, `oop_tests` and `oop_demo` |
+| `CMakeLists.txt` | Builds `oop`, `oop_tests`, `oop_demo` and `oop_bench` |
 | `AGENTS.md` | Working rules for coding agents in this repository |
 | `README_zh.md` | Chinese README |
 

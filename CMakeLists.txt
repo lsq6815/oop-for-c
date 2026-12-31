@@ -6,6 +6,7 @@ set(CMAKE_C_EXTENSIONS OFF)
 
 file(GLOB OOP_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.c")
 file(GLOB OOP_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.c")
+file(GLOB OOP_BENCH_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/bench/*.c")
 
 add_library(oop STATIC ${OOP_SOURCES})
 target_include_directories(oop PUBLIC include PRIVATE src)
@@ -22,6 +23,15 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
   target_compile_options(oop_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
 endif()
 add_test(NAME oop_tests COMMAND oop_tests)
+
+if(OOP_BENCH_SOURCES)
+  add_executable(oop_bench ${OOP_BENCH_SOURCES})
+  target_link_libraries(oop_bench PRIVATE oop)
+  target_include_directories(oop_bench PRIVATE bench)
+  if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(oop_bench PRIVATE -Wall -Wextra -Wpedantic -Werror)
+  endif()
+endif()
 
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/examples/person_demo.c")
   add_executable(oop_demo examples/person_demo.c)

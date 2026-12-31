@@ -15,7 +15,9 @@ static void test_pointer_box_equality_hash_copy(void) {
     TEST_ASSERT(unbox_bool(send(p1, sel("isEqual:"), p2)));
     TEST_ASSERT(!unbox_bool(send(p1, sel("isEqual:"), p3)));
     TEST_ASSERT(!unbox_bool(send(p1, sel("isEqual:"), nil)));
-    TEST_ASSERT(!unbox_bool(send(p1, sel("isEqual:"), box_int(1))));
+    id one = box_int(1);
+    TEST_ASSERT(!unbox_bool(send(p1, sel("isEqual:"), one)));
+    send(one, sel("release"));
     TEST_ASSERT(unbox_bool(send(p1, sel("isKindOf:"), Value)));
     TEST_ASSERT(unbox_ullong(send(p1, sel("hash"))) == unbox_ullong(send(p2, sel("hash"))));
     id c = send(p1, sel("copy"));

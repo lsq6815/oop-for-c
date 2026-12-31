@@ -55,7 +55,9 @@ static void test_string_equality_hash_copy(void) {
     id a = string_from_cstr("abc"); id b = string_from_cstr("abc"); id c = string_from_cstr("abd");
     TEST_ASSERT(str_eq(a, b)); TEST_ASSERT(!str_eq(a, c));
     TEST_ASSERT(str_hash(a) == str_hash(b)); TEST_ASSERT(str_hash(a) != str_hash(c));
-    TEST_ASSERT(!str_eq(a, box_int(1))); TEST_ASSERT(!str_eq(a, nil));
+    id one = box_int(1);
+    TEST_ASSERT(!str_eq(a, one)); TEST_ASSERT(!str_eq(a, nil));
+    send(one, sel("release"));
     id copy = send(a, sel("copy")); /* +1 */
     TEST_ASSERT(copy != a); TEST_ASSERT(str_eq(copy, a));
     send(a, sel("appendString:"), c); /* a becomes "abcabd" */

@@ -14,6 +14,42 @@ static Class d11_tracked(const char *name) {
     class_addMethod(c, sel("dealloc"), d11_dealloc, OOP_OWNERSHIP_AUTO);
     return c;
 }
+static int g_d11_cycle_value_deallocs;
+static int g_d11_cycle_dict_deallocs;
+static id d11_cycle_value_dealloc(id self, Method _cmd, const id *args, size_t argc) {
+    (void)args; (void)argc;
+    g_d11_cycle_value_deallocs++;
+    return sendSuper(self, _cmd, sel("dealloc"));
+}
+static id d11_cycle_dict_dealloc(id self, Method _cmd, const id *args, size_t argc) {
+    (void)args; (void)argc;
+    g_d11_cycle_dict_deallocs++;
+    return sendSuper(self, _cmd, sel("dealloc"));
+}
+static Class d11_cycle_dict_class(const char *name) {
+    Class c = class_create(name, Dictionary);
+    class_addMethod(c, sel("dealloc"), d11_cycle_dict_dealloc, OOP_OWNERSHIP_AUTO);
+    return c;
+}
+static Class d11_cycle_value_class(const char *name) {
+    Class c = class_create(name, Object);
+    class_addProperty(c, "owner", OOP_PROP_STRONG);
+    class_addMethod(c, sel("dealloc"), d11_cycle_value_dealloc, OOP_OWNERSHIP_AUTO);
+    return c;
+}
+static id g_d11_reentrant_dict;
+static id g_d11_reentrant_key;
+static id g_d11_reentrant_value;
+static int g_d11_reentrant_deallocs;
+static id d11_reentrant_dealloc(id self, Method _cmd, const id *args, size_t argc) {
+    (void)args; (void)argc;
+    g_d11_reentrant_deallocs++;
+    if (g_d11_reentrant_dict != nil) {
+        (void)send(g_d11_reentrant_dict, sel("setObject:forKey:"),
+                   g_d11_reentrant_value, g_d11_reentrant_key);
+    }
+    return sendSuper(self, _cmd, sel("dealloc"));
+}
 static void dset(id d, id v, id k) { (void)send(d, sel("setObject:forKey:"), v, k); }
 static id dget(id d, id k) { return send(d, sel("objectForKey:"), k); }
 static unsigned long long dcount(id d) { return unbox_ullong(send(d, sel("count"))); }
@@ -140,6 +176,80 @@ static void test_dictionary_growth_delete_reinsert(void) {
     send(d, sel("release"));
     send(pool, sel("drain"));
 }
+static void test_dictionary_remove_all_breaks_retain_cycle(void) {
+    oop_runtime_init();
+    id pool = make_pool();
+    Class dict_class = d11_cycle_dict_class("T11CycleDictionary");
+    Class value_class = d11_cycle_value_class("T11CycleValue");
+
+    /* Caller drops every own reference; only the cycle keeps both objects alive. */
+    g_d11_cycle_value_deallocs = 0;
+    g_d11_cycle_dict_deallocs = 0;
+    id d = send(dict_class, sel("new"));
+    id v = send(value_class, sel("new"));
+    send(v, sel("setOwner:"), d);             /* value -> dictionary strong */
+    id k = skey("k");
+    dset(d, v, k);
+    send(k, sel("release"));                  /* dictionary holds a private key copy */
+    send(v, sel("release"));                  /* drop caller's +1 on value */
+    send(d, sel("release"));                  /* drop caller's +1 on dictionary */
+    TEST_ASSERT_INT_EQ(g_d11_cycle_value_deallocs, 0);
+    TEST_ASSERT_INT_EQ(g_d11_cycle_dict_deallocs, 0);
+    send(d, sel("removeAllObjects"));         /* breaks the cycle; both deallocate */
+    TEST_ASSERT_INT_EQ(g_d11_cycle_value_deallocs, 1);
+    TEST_ASSERT_INT_EQ(g_d11_cycle_dict_deallocs, 1);
+
+    /* With a caller reference kept, removeAllObjects breaks the cycle and leaves
+       the dictionary alive and empty so the caller can release it cleanly. */
+    g_d11_cycle_value_deallocs = 0;
+    g_d11_cycle_dict_deallocs = 0;
+    d = send(dict_class, sel("new"));
+    v = send(value_class, sel("new"));
+    send(v, sel("setOwner:"), d);
+    k = skey("k");
+    dset(d, v, k);
+    send(k, sel("release"));
+    send(v, sel("release"));
+    send(d, sel("removeAllObjects"));
+    TEST_ASSERT_INT_EQ(g_d11_cycle_value_deallocs, 1);
+    TEST_ASSERT_INT_EQ(g_d11_cycle_dict_deallocs, 0);
+    TEST_ASSERT_INT_EQ(dcount(d), 0);
+    send(d, sel("release"));
+    TEST_ASSERT_INT_EQ(g_d11_cycle_dict_deallocs, 1);
+    send(pool, sel("drain"));
+}
+static void test_dictionary_remove_all_reentrant_insert(void) {
+    oop_runtime_init();
+    id pool = make_pool();
+    g_d11_reentrant_dict = nil;
+    g_d11_reentrant_key = nil;
+    g_d11_reentrant_value = nil;
+    g_d11_reentrant_deallocs = 0;
+    Class reentrant = class_create("T11ReentrantValue", Object);
+    class_addMethod(reentrant, sel("dealloc"), d11_reentrant_dealloc, OOP_OWNERSHIP_AUTO);
+    id d = send(Dictionary, sel("new"));
+    id old_key = skey("old");
+    id old_value = send(reentrant, sel("new"));
+    dset(d, old_value, old_key);
+    send(old_key, sel("release"));
+    send(old_value, sel("release"));
+    id new_key = skey("new");
+    id new_value = box_int(9);
+    g_d11_reentrant_dict = d;
+    g_d11_reentrant_key = new_key;
+    g_d11_reentrant_value = new_value;
+    send(d, sel("removeAllObjects"));
+    TEST_ASSERT_INT_EQ(g_d11_reentrant_deallocs, 1);
+    TEST_ASSERT_INT_EQ(dcount(d), 1);
+    TEST_ASSERT_PTR_EQ(dget(d, new_key), new_value);
+    g_d11_reentrant_dict = nil;
+    g_d11_reentrant_key = nil;
+    g_d11_reentrant_value = nil;
+    send(new_key, sel("release"));
+    send(new_value, sel("release"));
+    send(d, sel("release"));
+    send(pool, sel("drain"));
+}
 static void test_abort_dictionary_nil_value(void) {
     oop_runtime_init();
     id d = send(Dictionary, sel("new")); id k = skey("k");
@@ -157,6 +267,10 @@ void oop_register_dictionary_tests(void) {
     oop_test_add("dictionary_same_value_set_twice_and_remove", test_dictionary_same_value_set_twice_and_remove, 0);
     oop_test_add("dictionary_equality_hash_copy_null_and_number_keys", test_dictionary_equality_hash_copy_null_and_number_keys, 0);
     oop_test_add("dictionary_growth_delete_reinsert", test_dictionary_growth_delete_reinsert, 0);
+    oop_test_add("dictionary_remove_all_breaks_retain_cycle",
+                 test_dictionary_remove_all_breaks_retain_cycle, 0);
+    oop_test_add("dictionary_remove_all_reentrant_insert",
+                 test_dictionary_remove_all_reentrant_insert, 0);
     oop_test_add("abort_dictionary_nil_value", test_abort_dictionary_nil_value, 1);
     oop_test_add("abort_dictionary_nil_key", test_abort_dictionary_nil_key, 1);
 }

@@ -1,0 +1,28 @@
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
+
+repos:
+  - repo: local
+    hooks:
+      - id: clang-format-check
+        name: clang-format check
+        language: system
+        entry: python scripts/quality.py format-check
+        files: '\.(c|h)$'
+      - id: contract-lint
+        name: project C11 contract check
+        language: system
+        entry: python scripts/quality.py contracts
+        files: '\.(c|h)$|^CMakeLists\.txt$'
+      - id: text-hygiene
+        name: text whitespace hygiene
+        language: system
+        entry: python scripts/quality.py hygiene
+        types: [text]
+      - id: pre-push-quality
+        name: full quality, build and ctest before push
+        language: system
+        entry: python scripts/quality.py pre-push
+        always_run: true
+        pass_filenames: false
+        stages: [pre-push]

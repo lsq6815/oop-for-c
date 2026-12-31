@@ -238,7 +238,7 @@ git commit -m "feat: add project C11 contract linter and quality runner commands
   - CMake targets：`format`、`format-check`、`lint`、`check-contracts`（Python3 可用时存在）。
   - 仓库 Git hooks：安装后 `.git/hooks/pre-commit` 与 `.git/hooks/pre-push` 由 pre-commit 生成并生效。
 
-- [ ] **Step 1: 在 `CMakeLists.txt` 添加 CMake 配置导出与质量 targets 并验证**
+- [x] **Step 1: 在 `CMakeLists.txt` 添加 CMake 配置导出与质量 targets 并验证**
 
 在 `CMakeLists.txt` 末尾追加：
 
@@ -268,7 +268,7 @@ Run:
 - `cmake --build build`
 Expected: 全部退出码 0。
 
-- [ ] **Step 2: 写全本地 `.pre-commit-config.yaml`**
+- [x] **Step 2: 写全本地 `.pre-commit-config.yaml`**
 
 ```yaml
 default_install_hook_types: [pre-commit, pre-push]
@@ -301,7 +301,7 @@ repos:
         stages: [pre-push]
 ```
 
-- [ ] **Step 3: 安装 hooks 并跑两个 stage 的实测**
+- [x] **Step 3: 安装 hooks 并跑两个 stage 的实测**
 
 先确认 `git config --get core.hooksPath` 为空；若非空则先记录并向用户报告，不擅自覆盖用户配置（本仓库实测为空）。
 Run:
@@ -311,7 +311,7 @@ Run:
 - `pre-commit run --hook-stage pre-push --all-files`
 Expected: 全部 Passed（pre-push 会完整跑一遍 build + ctest）。
 
-- [ ] **Step 4: 负向测试——确认 hook 真的会阻断违规文件**
+- [x] **Step 4: 负向测试——确认 hook 真的会阻断违规文件**
 
 用临时分支式操作（不留下残余文件、不污染暂存区）：
 1. 新建临时文件 `tests/tmp_hook_negative_probe.c`，内容为故意格式错误且包含 `#include <threads.h>` 的代码；`git add` 该文件（仅此一个文件，执行前确认 `git status --short` 无其他已暂存文件，如有已暂存文件则改用 `git diff --cached` 备份后恢复，或改用 `pre-commit run --files tests/tmp_hook_negative_probe.c` 不必 `git add`——**优先用 `pre-commit run --files ...` 直接对未暂存临时文件跑指定 hook，零暂存区风险**）。
@@ -319,7 +319,7 @@ Expected: 全部 Passed（pre-push 会完整跑一遍 build + ctest）。
 Expected: 两者退出码均非零（Blocked/Failed）。
 3. 删除该临时文件，确认 `git status --short` 干净。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add -- CMakeLists.txt .pre-commit-config.yaml

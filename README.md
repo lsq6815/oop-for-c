@@ -29,6 +29,22 @@ If Ninja is not installed, omit `-G Ninja -DCMAKE_C_COMPILER=gcc` and use your d
 
 `oop_demo` is a guided tour: it assembles an `Animal` / `Person` hierarchy at runtime, shows strong/weak/copy properties, `sendSuper`, class methods and metaclasses, weak references becoming `nil`, boxing, containers, nested autorelease pools, and deallocation order.
 
+## Pretty runners
+
+The C executables deliberately stay pure C11 with no platform APIs, so they emit plain text. The bundled runner scripts configure, build and run them with `--machine` (a stable tab-separated protocol), parse the output and re-render it with ANSI colors and bold styling:
+
+```sh
+./scripts/run.sh test          # Bash: Debug build + formatted oop_tests
+./scripts/run.sh bench         # Bash: Release build + formatted oop_bench
+```
+
+```powershell
+powershell -File scripts/run.ps1 test
+powershell -File scripts/run.ps1 bench
+```
+
+Both scripts accept `--no-color` / `-NoColor` (and `--color` / `-Color` to force colors); colors also turn off automatically when output is redirected or `NO_COLOR` is set. Benchmark timings automatically switch between `ns`, `us`, `ms` and `s`, with a distinct color per unit (cyan, green, yellow, magenta). The scripts return the underlying test/benchmark exit code. Without `--machine`, `oop_tests` and `oop_bench` keep their plain human-readable output, and CTest continues to use that mode.
+
 ## Benchmarks
 
 `oop_bench` measures the runtime with a self-contained C11 harness: each case is warmed up, auto-calibrated to about 100 ms per sample, measured over three samples, and reported as median ns/op and Mops/s. Performance numbers are only meaningful in an optimized build, so use a Release configuration:
@@ -116,6 +132,7 @@ After finalization no more fields can be added, but methods can still be added o
 | `tests/` | Self-written test harness and 100+ test cases, including abort-in-subprocess cases and an independent black-box QA suite |
 | `bench/` | Self-written C11 microbenchmark harness and benchmark cases for Core API, Runtime, utility classes and composite scenarios |
 | `examples/person_demo.c` | Complete end-to-end demo using only the public header |
+| `scripts/` | Bash and PowerShell runners that build, run with `--machine`, and pretty-print test/benchmark output |
 | `docs/superpowers/specs/2026-12-31-oop-c-runtime-design.md` | Full design document (Chinese) |
 | `docs/superpowers/plans/2026-12-31-oop-c-runtime.md` | Implementation plan and task rationale (Chinese) |
 | `CMakeLists.txt` | Builds `oop`, `oop_tests`, `oop_demo` and `oop_bench` |

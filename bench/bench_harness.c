@@ -19,6 +19,24 @@ typedef struct {
 
 static OopBenchCase g_cases[OOP_BENCH_MAX_CASES];
 static int g_case_count;
+static int g_machine;
+
+void oop_bench_set_machine(int enabled) {
+    g_machine = enabled != 0;
+}
+
+static void write_field(FILE *out, const char *text) {
+    if (text == NULL) return;
+    for (const unsigned char *p = (const unsigned char *)text; *p != '\0'; p++) {
+        switch (*p) {
+        case '\\': fputs("\\\\", out); break;
+        case '\t': fputs("\\t", out); break;
+        case '\n': fputs("\\n", out); break;
+        case '\r': fputs("\\r", out); break;
+        default: fputc((int)*p, out); break;
+        }
+    }
+}
 
 static const char *group_title(OopBenchGroup group) {
     switch (group) {
@@ -66,6 +84,13 @@ static double measure(OopBenchFn fn, uint64_t iterations, uint64_t *sink) {
     return elapsed > 0.0 ? elapsed : 0.0;
 }
 
+static uint64_t seconds_to_ns(double seconds) {
+    if (seconds <= 0.0) return 0;
+    double ns = seconds * 1000000000.0;
+    if (ns >= (double)UINT64_MAX) return UINT64_MAX;
+    return (uint64_t)(ns + 0.5);
+}
+
 static double median3(double a, double b, double c) {
     if (a > b) { double t = a; a = b; b = t; }
     if (b > c) { double t = b; b = c; c = t; }
@@ -80,15 +105,34 @@ int bench_run_all(void) {
     int last_group = -1;
     double suite_start = now_seconds();
 
+    if (g_machine) {
+        printf("OOP_BENCH\t1\n");
+        fflush(stdout);
+    }
+
     for (int i = 0; i < g_case_count; i++) {
         const OopBenchCase *c = &g_cases[i];
         if ((int)c->group != last_group) {
-            printf("\n== %s ==\n", group_title(c->group));
+            if (g_machine) {
+                fputs("OOP_BENCH_GROUP\t", stdout);
+                write_field(stdout, group_title(c->group));
+                fputc('\n', stdout);
+                fflush(stdout);
+            } else {
+                printf("\n== %s ==\n", group_title(c->group));
+            }
             last_group = (int)c->group;
         }
 
         if (c->verify != NULL && !c->verify()) {
-            fprintf(stderr, "FAIL %s: correctness check failed\n", c->name);
+            if (g_machine) {
+                fputs("OOP_BENCH_FAIL\t", stdout);
+                write_field(stdout, c->name);
+                fputs("\tcorrectness check failed\n", stdout);
+                fflush(stdout);
+            } else {
+                fprintf(stderr, "FAIL %s: correctness check failed\n", c->name);
+            }
             failed++;
             continue;
         }
@@ -114,15 +158,26 @@ int bench_run_all(void) {
         double ns_per_op = median > 0.0 ? median * 1000000000.0 / total_ops : 0.0;
         double mops = median > 0.0 ? total_ops / median / 1000000.0 : 0.0;
 
-        printf("  %-52s %10.2f ns/op %10.3f Mops/s\n",
-               c->name, ns_per_op, mops);
+        if (g_machine) {
+            fputs("OOP_BENCH_CASE\t", stdout);
+            write_field(stdout, c->name);
+            printf("\t%.3f\t%.3f\n", ns_per_op, mops);
+        } else {
+            printf("  %-52s %10.2f ns/op %10.3f Mops/s\n",
+                   c->name, ns_per_op, mops);
+        }
         fflush(stdout);
     }
 
     double suite_seconds = now_seconds() - suite_start;
-    printf("\nSummary: %d benchmarks, %d passed, %d failed in %.3fs\n",
-           g_case_count, passed, failed, suite_seconds);
-    printf("sink: %llu\n", (unsigned long long)sink);
+    if (g_machine) {
+        printf("OOP_BENCH_SUMMARY\t%d\t%d\t%d\t%llu\n", g_case_count, passed,
+               failed, (unsigned long long)seconds_to_ns(suite_seconds));
+    } else {
+        printf("\nSummary: %d benchmarks, %d passed, %d failed in %.3fs\n",
+               g_case_count, passed, failed, suite_seconds);
+        printf("sink: %llu\n", (unsigned long long)sink);
+    }
     fflush(stdout);
     return failed != 0 ? 1 : 0;
 }

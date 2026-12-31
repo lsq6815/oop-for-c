@@ -29,6 +29,22 @@ ctest --test-dir build --output-on-failure
 
 `oop_demo` 是完整导览：在运行时组装 `Animal` / `Person` 继承、演示 strong/weak/copy 属性、`sendSuper`、类方法与元类、weak 引用自动变 `nil`、装箱拆箱、容器、嵌套 autorelease pool 和 dealloc 顺序。
 
+## 格式化运行脚本
+
+C 可执行文件刻意保持纯 C11、不依赖平台 API，因此只输出纯文本。仓库自带运行脚本会用 `--machine`（稳定的 Tab 分隔协议）运行测试/基准，解析结果后用 ANSI 颜色和加粗重新输出：
+
+```sh
+./scripts/run.sh test          # Bash：Debug 构建并格式化运行 oop_tests
+./scripts/run.sh bench         # Bash：Release 构建并格式化运行 oop_bench
+```
+
+```powershell
+powershell -File scripts/run.ps1 test
+powershell -File scripts/run.ps1 bench
+```
+
+两个脚本都支持 `--no-color` / `-NoColor`（以及强制上色的 `--color` / `-Color`）；输出被重定向或设置了 `NO_COLOR` 时也会自动关闭颜色。基准耗时会在 `ns`、`us`、`ms`、`s` 之间自动换算，并按单位使用不同颜色（青、绿、黄、品红）。脚本返回底层测试/基准的退出码。不带 `--machine` 时，`oop_tests` 和 `oop_bench` 仍保持原来的可读纯文本输出，CTest 继续使用该模式。
+
 ## 性能基准
 
 `oop_bench` 用自写的 C11 基准驱动测量运行时性能：每个用例先预热，自动校准到单次采样约 100 ms，采样 3 次后取中位数，输出 `ns/op` 和 `Mops/s`。性能数据只在优化构建下有参考意义，请使用 Release 配置：
@@ -116,6 +132,7 @@ int main(void) {
 | `tests/` | 自写测试驱动、100+ 个测试用例（含“预期中止”的子进程用例）和独立黑盒 QA 套件 |
 | `bench/` | 自写 C11 基准驱动，以及 Core API、Runtime、工具类和复合场景的基准用例 |
 | `examples/person_demo.c` | 只用公开头文件完成的端到端示例 |
+| `scripts/` | Bash 与 PowerShell 运行脚本：构建、以 `--machine` 运行并格式化测试/基准输出 |
 | `docs/superpowers/specs/2026-12-31-oop-c-runtime-design.md` | 完整设计文档 |
 | `docs/superpowers/plans/2026-12-31-oop-c-runtime.md` | 实现计划与任务说明 |
 | `CMakeLists.txt` | 构建 `oop`、`oop_tests`、`oop_demo`、`oop_bench` |

@@ -2,9 +2,21 @@
 
 #include <oop/oop.h>
 #include <stdio.h>
+#include <string.h>
 
-int main(void) {
+int main(int argc, char **argv) {
+    int machine = 0;
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--machine") == 0) {
+            machine = 1;
+        } else {
+            fprintf(stderr, "usage: %s [--machine]\n", argv[0]);
+            return 2;
+        }
+    }
+
     oop_runtime_init();
+    oop_bench_set_machine(machine);
 
     oop_bench_register_core();
     oop_bench_register_runtime();

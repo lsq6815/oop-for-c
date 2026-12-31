@@ -70,8 +70,8 @@ Every case runs a correctness check before timing. `oop_bench` is a standalone e
 #include <oop/oop.h>
 #include <stdio.h>
 
-static id Person_greet(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id Person_greet(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd; (void)args; (void)argc;
     id name = send(self, sel("name"));          /* getter: borrowed String */
     id out = string_from_cstr("Hello, ");        /* +1 owned by this method */
     id mark = string_from_cstr("!");             /* +1 */
@@ -110,7 +110,7 @@ For the complete picture see [examples/person_demo.c](examples/person_demo.c).
 
 1. `class_create(name, superclass)` creates the class and its metaclass.
 2. Before finalization, `class_addProperty(cls, name, attrs)` adds a field. It allocates a storage slot, generates a getter named `name` and a setter named `setName:`, and registers them as ordinary `Method` objects. `attrs` is exactly one of `OOP_PROP_STRONG`, `OOP_PROP_WEAK`, `OOP_PROP_COPY`, `OOP_PROP_ASSIGN`.
-3. `class_addMethod` / `class_addClassMethod` / `class_replaceMethod` install methods. A method implementation always has the signature `id (*)(id self, Method _cmd, const id *args, size_t argc)`.
+3. `class_addMethod` / `class_addClassMethod` / `class_replaceMethod` install methods. A method implementation always has the signature `id (*)(id self, Method cmd, const id *args, size_t argc)`.
 4. `class_finalize(cls)` computes the instance layout and checks that concrete subclasses of an abstract class implement its required selectors. Calling `alloc` on an unfinalized class auto-finalizes it.
 
 After finalization no more fields can be added, but methods can still be added or replaced and existing instances see the change immediately. There is no method cache; lookup walks the class (or metaclass) chain every time.
@@ -143,6 +143,6 @@ After finalization no more fields can be added, but methods can still be added o
 
 - **Scope of this first version:** single-threaded runtime (no atomics or locks), C11 standard library only, no compiler extensions or platform APIs, no third-party dependencies.
 - **Deliberate non-goals:** exceptions, dynamic method resolution/forwarding, ARC, immutable/mutable container pairs, Unicode code-point or grapheme indexing (String is a byte string with a trailing NUL; UTF-8 passes through unchanged), syntax macros or declarative class tables.
-- **Memory management is manual.** Reference cycles leak unless broken with a weak field or manual unlinking. `Property` fields with `strong`/`copy` are released automatically by `Object`'s `dealloc`; custom `dealloc` implementations must call `super` (`sendSuper(self, _cmd, sel("dealloc"))`).
+- **Memory management is manual.** Reference cycles leak unless broken with a weak field or manual unlinking. `Property` fields with `strong`/`copy` are released automatically by `Object`'s `dealloc`; custom `dealloc` implementations must call `super` (`sendSuper(self, cmd, sel("dealloc"))`).
 - **Reentrancy.** Read-only `Array`/`Dictionary` operations that invoke user callbacks (`isEqual:`, `hash`, `description`, `copy`) take retained snapshots first, so callbacks may safely mutate the container; the result reflects the state at call start. Dictionary lookup/mutation callbacks that reentrantly mutate the same dictionary are detected and fail fast with an `oop:` abort.
 - **Documentation language.** The design and plan documents are in Chinese; code and identifiers are English. `README_zh.md` is the Chinese counterpart of this file.

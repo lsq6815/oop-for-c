@@ -2,14 +2,20 @@
 #include "test_harness.h"
 #include <string.h>
 
-static id make_pool(void) { return send(send(AutoreleasePool, sel("alloc")), sel("init")); }
-static int g_p8_deallocs;
-static id p8_counting_dealloc(id self, Method _cmd, const id *args, size_t argc) {
-    (void)args; (void)argc; g_p8_deallocs++;
-    return sendSuper(self, _cmd, sel("dealloc"));
+static id make_pool(void) {
+    return send(send(AutoreleasePool, sel("alloc")), sel("init"));
 }
-static id p8_tracked_copy(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static int g_p8_deallocs;
+static id p8_counting_dealloc(id self, Method cmd, const id *args, size_t argc) {
+    (void)args;
+    (void)argc;
+    g_p8_deallocs++;
+    return sendSuper(self, cmd, sel("dealloc"));
+}
+static id p8_tracked_copy(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     return send(self, sel("retain"));
 }
 static Class p8_tracked(const char *name) {
@@ -21,8 +27,10 @@ static Class p8_tracked(const char *name) {
 
 /* Test-local copyable class: -copy returns a fresh instance holding the same
    value (retained), so we can verify snapshot isolation without String. */
-static id p8_copyable_copy(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id p8_copyable_copy(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     id copy = send(send(object_getClass(self), sel("alloc")), sel("init"));
     id value = send(self, sel("value"));
     send(copy, sel("setValue:"), value);
@@ -54,22 +62,22 @@ static void test_property_strong_setter_and_autocleanup(void) {
     send(t, sel("release"));
     TEST_ASSERT_INT_EQ(g_p8_deallocs, 0);
     id t2 = send(tracked, sel("new"));
-    send(h, sel("setValue:"), t2);            /* replaces t: one dealloc */
+    send(h, sel("setValue:"), t2); /* replaces t: one dealloc */
     TEST_ASSERT_INT_EQ(g_p8_deallocs, 1);
-    send(t2, sel("release"));                 /* property is now sole owner of t2 */
+    send(t2, sel("release")); /* property is now sole owner of t2 */
     TEST_ASSERT_INT_EQ(g_p8_deallocs, 1);
     TEST_ASSERT(unbox_ullong(send(t2, sel("retainCount"))) == 1);
-    send(h, sel("setValue:"), t2);            /* same pointer, sole owner: must not release before retain */
+    send(h, sel("setValue:"), t2); /* same pointer, sole owner: must not release before retain */
     TEST_ASSERT_INT_EQ(g_p8_deallocs, 1);
     TEST_ASSERT_PTR_EQ(send(h, sel("value")), t2);
     TEST_ASSERT(unbox_ullong(send(t2, sel("retainCount"))) == 1);
-    send(h, sel("setValue:"), nil);           /* clear releases t2 */
+    send(h, sel("setValue:"), nil); /* clear releases t2 */
     TEST_ASSERT_INT_EQ(g_p8_deallocs, 2);
     TEST_ASSERT_PTR_EQ(send(h, sel("value")), nil);
     id t3 = send(tracked, sel("new"));
     send(h, sel("setValue:"), t3);
     send(t3, sel("release"));
-    send(h, sel("release"));                  /* holder dealloc releases field */
+    send(h, sel("release")); /* holder dealloc releases field */
     TEST_ASSERT_INT_EQ(g_p8_deallocs, 3);
     send(pool, sel("drain"));
 }
@@ -88,20 +96,20 @@ static void test_property_copy_and_assign(void) {
     id v1 = box_int(1);
     send(s, sel("setValue:"), v1);
     send(v1, sel("release"));
-    send(h, sel("setName:"), s);              /* setter copies */
+    send(h, sel("setName:"), s); /* setter copies */
     id got = send(h, sel("name"));
     TEST_ASSERT(got != s);
     TEST_ASSERT(got != nil);
     TEST_ASSERT_INT_EQ(unbox_int(send(got, sel("value"))), 1);
     TEST_ASSERT(unbox_ullong(send(got, sel("retainCount"))) == 1); /* slot owns the copy's +1 */
     id v2 = box_int(2);
-    send(s, sel("setValue:"), v2);            /* mutate original after set */
+    send(s, sel("setValue:"), v2); /* mutate original after set */
     send(v2, sel("release"));
     TEST_ASSERT_INT_EQ(unbox_int(send(s, sel("value"))), 2);
     TEST_ASSERT_INT_EQ(unbox_int(send(got, sel("value"))), 1); /* snapshot isolated */
-    send(s, sel("release"));                  /* copy keeps its own retain of v1 */
+    send(s, sel("release"));                                   /* copy keeps its own retain of v1 */
     TEST_ASSERT_INT_EQ(unbox_int(send(got, sel("value"))), 1);
-    send(h, sel("setName:"), nil);            /* clear releases copy */
+    send(h, sel("setName:"), nil); /* clear releases copy */
     TEST_ASSERT_PTR_EQ(send(h, sel("name")), nil);
     id n = box_int(5);
     send(h, sel("setTag:"), n);
@@ -120,7 +128,7 @@ static void test_property_layout_inheritance_and_access(void) {
     Property b = class_addProperty(base, "b", OOP_PROP_STRONG);
     Class child = class_create("T8Child", base);
     Property c = class_addProperty(child, "c", OOP_PROP_COPY);
-    class_finalize(child);                     /* finalizes base first */
+    class_finalize(child); /* finalizes base first */
     TEST_ASSERT(class_isFinalized(base));
     TEST_ASSERT_INT_EQ(property_getOffset(b), property_getOffset(a) + (long long)sizeof(id));
     TEST_ASSERT_INT_EQ(property_getOffset(c), property_getOffset(b) + (long long)sizeof(id));
@@ -132,9 +140,18 @@ static void test_property_layout_inheritance_and_access(void) {
     TEST_ASSERT_PTR_EQ(class_getProperty(base, "c"), nil);
     TEST_ASSERT_PTR_EQ(class_getProperty(child, "missing"), nil);
     id h = send(child, sel("new"));
-    id v = box_int(1); send(h, sel("setA:"), v); TEST_ASSERT_PTR_EQ(send(h, sel("a")), v); send(v, sel("release"));
-    v = box_int(2); send(h, sel("setB:"), v); TEST_ASSERT_PTR_EQ(send(h, sel("b")), v); send(v, sel("release"));
-    v = box_int(3); send(h, sel("setC:"), v); TEST_ASSERT_PTR_EQ(send(h, sel("c")), v); send(v, sel("release"));
+    id v = box_int(1);
+    send(h, sel("setA:"), v);
+    TEST_ASSERT_PTR_EQ(send(h, sel("a")), v);
+    send(v, sel("release"));
+    v = box_int(2);
+    send(h, sel("setB:"), v);
+    TEST_ASSERT_PTR_EQ(send(h, sel("b")), v);
+    send(v, sel("release"));
+    v = box_int(3);
+    send(h, sel("setC:"), v);
+    TEST_ASSERT_PTR_EQ(send(h, sel("c")), v);
+    send(v, sel("release"));
     send(h, sel("release"));
     send(pool, sel("drain"));
 }
@@ -148,13 +165,16 @@ static void test_property_auto_finalize_on_alloc(void) {
     id v = box_int(9);
     send(h, sel("setX:"), v);
     TEST_ASSERT_PTR_EQ(send(h, sel("x")), v);
-    send(v, sel("release")); send(h, sel("release"));
+    send(v, sel("release"));
+    send(h, sel("release"));
 }
 
 /* Subclass override + super dealloc must still clean base and derived slots. */
-static id p8_child_dealloc(id self, Method _cmd, const id *args, size_t argc) {
-    (void)args; (void)argc; g_p8_deallocs++;
-    return sendSuper(self, _cmd, sel("dealloc"));
+static id p8_child_dealloc(id self, Method cmd, const id *args, size_t argc) {
+    (void)args;
+    (void)argc;
+    g_p8_deallocs++;
+    return sendSuper(self, cmd, sel("dealloc"));
 }
 static void test_property_cleanup_through_super_dealloc(void) {
     oop_runtime_init();
@@ -177,7 +197,8 @@ static void test_property_cleanup_through_super_dealloc(void) {
     TEST_ASSERT_INT_EQ(g_p8_deallocs, 3); /* child dealloc, then a and b released */
 }
 
-/* abort children: add after finalize; duplicate/inherited duplicate; illegal attrs; getter/setter collision; after auto-finalize */
+/* abort children: add after finalize; duplicate/inherited duplicate; illegal attrs; getter/setter
+ * collision; after auto-finalize */
 static void test_abort_property_after_finalize(void) {
     oop_runtime_init();
     Class k = class_create("T8BadAfter", Object);
@@ -264,11 +285,14 @@ static void test_abort_property_after_auto_finalize(void) {
 }
 
 void oop_register_property_tests(void) {
-    oop_test_add("property_strong_setter_and_autocleanup", test_property_strong_setter_and_autocleanup, 0);
+    oop_test_add("property_strong_setter_and_autocleanup",
+                 test_property_strong_setter_and_autocleanup, 0);
     oop_test_add("property_copy_and_assign", test_property_copy_and_assign, 0);
-    oop_test_add("property_layout_inheritance_and_access", test_property_layout_inheritance_and_access, 0);
+    oop_test_add("property_layout_inheritance_and_access",
+                 test_property_layout_inheritance_and_access, 0);
     oop_test_add("property_auto_finalize_on_alloc", test_property_auto_finalize_on_alloc, 0);
-    oop_test_add("property_cleanup_through_super_dealloc", test_property_cleanup_through_super_dealloc, 0);
+    oop_test_add("property_cleanup_through_super_dealloc",
+                 test_property_cleanup_through_super_dealloc, 0);
     oop_test_add("abort_property_after_finalize", test_abort_property_after_finalize, 1);
     oop_test_add("abort_property_duplicate", test_abort_property_duplicate, 1);
     oop_test_add("abort_property_inherited_duplicate", test_abort_property_inherited_duplicate, 1);
@@ -281,7 +305,8 @@ void oop_register_property_tests(void) {
     oop_test_add("abort_property_accessor_collision", test_abort_property_accessor_collision, 1);
     oop_test_add("abort_property_getter_collision", test_abort_property_getter_collision, 1);
     oop_test_add("abort_property_metaclass", test_abort_property_metaclass, 1);
-    oop_test_add("abort_property_offset_before_finalize", test_abort_property_offset_before_finalize, 1);
+    oop_test_add("abort_property_offset_before_finalize",
+                 test_abort_property_offset_before_finalize, 1);
     oop_test_add("abort_property_invalid_object", test_abort_property_invalid_object, 1);
     oop_test_add("abort_property_after_auto_finalize", test_abort_property_after_auto_finalize, 1);
 }

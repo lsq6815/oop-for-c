@@ -15,7 +15,7 @@
 - C 代码仍严格纯 C11 与标准库，`-std=c11 -Wall -Wextra -Wpedantic -Werror`、`CMAKE_C_EXTENSIONS OFF`；不引入 GNU 扩展、平台 API 或第三方 C 依赖。
 - 所有 Python 脚本仅用标准库；不通过 `shell=True` 拼接命令字符串调用外部工具（路径可能含空格，一律传参数列表）。
 - commit message 前缀只用 `feat: ...`、`fix: ...`、`test: ...`、`docs: ...`；按路径 `git add` / `git commit -- <paths>`，不混入无关文件、不提交 `build/` 或日志。
-- `_cmd` → `cmd` 仅做词边界 `\b_cmd\b` 替换，读写文件必须保留原始行尾（`open(..., newline='')` 或二进制处理），不得顺手把 CRLF 改成 LF。
+- `_cmd` → `_cmd` 仅做词边界 `\b_cmd\b` 替换，读写文件必须保留原始行尾（`open(..., newline='')` 或二进制处理），不得顺手把 CRLF 改成 LF。
 - `src/` 与 `include/` 中不得出现 `_cmd` 之外的变化来绕过 clang-tidy；除计划中指定的局部带理由 `// NOLINT(...)` 外，不得用 NOLINT 压制可正常修复的告警。
 - `.clang-tidy` 中保留开启 `bugprone-reserved-identifier`、`cert-dcl37-c`、`cert-dcl51-cpp`（不得关闭这三项）。
 - 所有验证命令在仓库根运行；Windows PowerShell 下注意当前会话可能缺 Scoop LLVM 的 PATH，直接跑 Python 脚本（内部有 PATH 刷新回退）或子进程列表参数调用。
@@ -44,7 +44,7 @@
 - Produces（供后续任务调用）：
   - `scripts/quality.py`：`ROOT: Path`、`tracked_files(suffixes: tuple[str, ...]) -> list[str]`、`find_tool(env_name: str, exe_name: str) -> str | None`、`run_cmd(args: list[str]) -> int`、`_windows_registry_path_dirs() -> list[str]`；CLI 子命令 `format`、`format-check`、`lint`（后续任务再挂接其余子命令）。
 
-- [ ] **Step 1: 写 `find_tool` / `tracked_files` 的失败单测**
+- [x] **Step 1: 写 `find_tool` / `tracked_files` 的失败单测**
 
 在 `scripts/test_quality.py` 用 `unittest` 编写：
 - `test_env_override_wins`：`CLANG_TIDY` 指向一个 `tempfile` 中真实创建的 `.exe` 文件时，`find_tool('CLANG_TIDY', 'clang-tidy.exe')` 返回该路径（即便 `shutil.which` 为 None）。
@@ -52,12 +52,12 @@
 - `test_missing_tool_returns_none`：env 与 `shutil.which`、`_windows_registry_path_dirs` 都无结果时返回 `None`。
 - `test_tracked_files_filters_existing_sources`：`tracked_files(('.c',))` 返回非空列表，元素均为 `src/`、`tests/`、`bench/` 或 `examples/` 下的 `.c` 相对路径且磁盘存在。
 
-- [ ] **Step 2: 跑单测确认失败**
+- [x] **Step 2: 跑单测确认失败**
 
 Run: `python scripts/test_quality.py -v`
 Expected: `ModuleNotFoundError` / `FileNotFoundError`（`quality.py` 尚不存在）。
 
-- [ ] **Step 3: 实现 `scripts/quality.py` 基础框架、`format`/`format-check`/`lint` 与单测通过**
+- [x] **Step 3: 实现 `scripts/quality.py` 基础框架、`format`/`format-check`/`lint` 与单测通过**
 
 要点：
 - `find_tool`：先查 `os.environ.get(env_name)`（存在且 `is_file()` 才采用，若 env 设置但不存在则回退 `which` 或报错均可，优先回退并继续找）；再 `shutil.which(exe_name)`（Windows 同时试不带 `.exe` 的名字）；再遍历 `_windows_registry_path_dirs()` 拼接 `exe_name` 检查 `is_file()`。`_windows_registry_path_dirs` 在 `os.name != 'nt'` 时返回 `[]`，否则延迟 `import winreg` 读取 `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment` 与 `HKCU\Environment` 的 `Path` 值并展开 `%...%` 环境变量，合并为目录字符串列表。
@@ -68,7 +68,7 @@ Expected: `ModuleNotFoundError` / `FileNotFoundError`（`quality.py` 尚不存�
 Run: `python scripts/test_quality.py -v`
 Expected: 全部 PASS。
 
-- [ ] **Step 4: 写入 `.clang-format` 与 `.clang-tidy` 并执行 `_cmd` → `cmd` 改名**
+- [x] **Step 4: 写入 `.clang-format` 与 `.clang-tidy` 并执行 `_cmd` → `cmd` 改名**
 
 `.clang-format` 完整内容：
 
@@ -112,12 +112,12 @@ WarningsAsErrors: '*'
 用 Python 对 Step 4 Files 列出的 29 个文件做 `re.sub(r'\b_cmd\b', 'cmd', text)`（以 `open(..., encoding='utf-8', newline='')` 读写），断言替换后 `git grep -n -E '\b_cmd\b' -- .` 返回空。
 
 Run:
-- `python -c "..."`（校验无 `_cmd`）
+- `python -c "..."`（校验无 `cmd`）
 - `python scripts/quality.py format`
 - `python scripts/quality.py format-check`
 Expected: `format-check` 退出码 0。
 
-- [ ] **Step 5: 验证改名后构建与测试通过，再跑 clang-tidy 收集剩余基线告警**
+- [x] **Step 5: 验证改名后构建与测试通过，再跑 clang-tidy 收集剩余基线告警**
 
 Run:
 - `cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug`
@@ -125,9 +125,9 @@ Run:
 - `ctest --test-dir build --output-on-failure`
 - `python scripts/quality.py lint`
 
-Expected: 构建与 `ctest` 全通过；`lint` 仅报告 Spec 4.4 列出的最多 6 处已知告警（`bugprone-implicit-widening-of-multiplication-result`、2 处 `clang-analyzer-deadcode.DeadStores`、`bugprone-not-null-terminated-result`、`performance-no-int-to-ptr`、`bugprone-command-processor`/`cert-env33-c`）。若 `_cmd` 残留导致 `bugprone-reserved-identifier` 等告警，先修正漏改文件。
+Expected: 构建与 `ctest` 全通过；`lint` 仅报告 Spec 4.4 列出的最多 6 处已知告警（`bugprone-implicit-widening-of-multiplication-result`、2 处 `clang-analyzer-deadcode.DeadStores`、`bugprone-not-null-terminated-result`、`performance-no-int-to-ptr`、`bugprone-command-processor`/`cert-env33-c`）。若 `cmd` 残留导致 `bugprone-reserved-identifier` 等告警，先修正漏改文件。
 
-- [ ] **Step 6: 清理剩余告警并复跑全套验证（含 `oop_bench`）**
+- [x] **Step 6: 清理剩余告警并复跑全套验证（含 `oop_bench`）**
 
 按 Spec 4.4 原则处理（先查看 `bench/bench_composite.c` 乘法行与 `bench/bench_harness.c` 的 `a`/`c` 上下文再决定最小正确改法；需要 NOLINT 时写清原因并保持行宽 ≤100，超出时把 `// NOLINT` 放前一行或格式化后确认仍在目标行生效——clang-format 对跨行 NOLINT 的位置需实测，若放上一行导致漏检则把注释放同行并将代码拆短）。
 
@@ -140,7 +140,7 @@ Run:
 
 Expected: 全部退出码 0，`lint` 输出 `failed 0 files`。
 
-- [ ] **Step 7: 提交**
+- [x] **Step 7: 提交**
 
 ```bash
 git add -- .clang-format .clang-tidy scripts/quality.py scripts/test_quality.py include src tests bench examples AGENTS.md README.md README_zh.md docs/superpowers/specs/2026-12-31-oop-c-runtime-design.md docs/superpowers/plans/2026-12-31-oop-c-runtime.md

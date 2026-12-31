@@ -4,8 +4,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define OOP_MAX_TESTS 512
-#define OOP_ABORT_LOG ".oop_abort_child.log"
+#define OOP_MAX_TESTS     512
+#define OOP_ABORT_LOG     ".oop_abort_child.log"
 #define OOP_ABORT_LOG_MAX 4096
 
 static OopTestCase g_tests[OOP_MAX_TESTS];
@@ -23,11 +23,21 @@ void oop_test_write_field(FILE *out, const char *text) {
     if (text == NULL) return;
     for (const unsigned char *p = (const unsigned char *)text; *p != '\0'; p++) {
         switch (*p) {
-        case '\\': fputs("\\\\", out); break;
-        case '\t': fputs("\\t", out); break;
-        case '\n': fputs("\\n", out); break;
-        case '\r': fputs("\\r", out); break;
-        default: fputc((int)*p, out); break;
+        case '\\':
+            fputs("\\\\", out);
+            break;
+        case '\t':
+            fputs("\\t", out);
+            break;
+        case '\n':
+            fputs("\\n", out);
+            break;
+        case '\r':
+            fputs("\\r", out);
+            break;
+        default:
+            fputc((int)*p, out);
+            break;
         }
     }
 }
@@ -78,13 +88,13 @@ void oop_test_set_argv0(const char *argv0) {
 void oop_test_expect_abort(const char *child_name) {
     char cmd[1024];
     (void)remove(OOP_ABORT_LOG);
-    int written = snprintf(cmd, sizeof cmd, "\"%s\" %s 2> %s",
-                           g_argv0, child_name, OOP_ABORT_LOG);
+    int written = snprintf(cmd, sizeof cmd, "\"%s\" %s 2> %s", g_argv0, child_name, OOP_ABORT_LOG);
     if (written < 0 || (size_t)written >= sizeof cmd) {
         abort_failf("abort-test command truncated for child test %s", child_name);
         (void)remove(OOP_ABORT_LOG);
         return;
     }
+    // NOLINTNEXTLINE(bugprone-command-processor,cert-env33-c): child process abort test
     int rc = system(cmd);
     if (rc == 0 || rc == -1 || rc == 1 || rc == 2) {
         abort_failf("expected abort in child test %s (status %d)", child_name, rc);
@@ -102,14 +112,12 @@ void oop_test_expect_abort(const char *child_name) {
     text[nread] = '\0';
     fclose(log);
     if (nread == 0) {
-        abort_failf("abort test %s produced an empty stderr log (status %d)",
-                    child_name, rc);
+        abort_failf("abort test %s produced an empty stderr log (status %d)", child_name, rc);
         (void)remove(OOP_ABORT_LOG);
         return;
     }
     if (strstr(text, "oop:") == NULL) {
-        abort_failf("abort test %s stderr lacks \"oop:\" diagnostic (status %d)",
-                    child_name, rc);
+        abort_failf("abort test %s stderr lacks \"oop:\" diagnostic (status %d)", child_name, rc);
         (void)remove(OOP_ABORT_LOG);
         return;
     }

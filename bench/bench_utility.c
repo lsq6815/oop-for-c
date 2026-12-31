@@ -5,9 +5,9 @@
 #include <stdio.h>
 #include <string.h>
 
-#define UTIL_BIG_COUNT 1024u
-#define UTIL_COPY_COUNT 256u
-#define UTIL_DICT_COUNT 512u
+#define UTIL_BIG_COUNT     1024u
+#define UTIL_COPY_COUNT    256u
+#define UTIL_DICT_COUNT    512u
 #define UTIL_APPEND_REPEAT 32u
 
 typedef struct {
@@ -50,10 +50,8 @@ static void ensure_fixture(void) {
 
     id pool = make_pool();
 
-    g_fx.text = string_from_cstr(
-        "The quick brown fox jumps over the lazy dog 0123456789");
-    g_fx.text_equal = string_from_cstr(
-        "The quick brown fox jumps over the lazy dog 0123456789");
+    g_fx.text = string_from_cstr("The quick brown fox jumps over the lazy dog 0123456789");
+    g_fx.text_equal = string_from_cstr("The quick brown fox jumps over the lazy dog 0123456789");
     g_fx.chunk = string_from_cstr("chunk-");
     g_fx.byte_index = box_ullong(17);
 
@@ -95,14 +93,10 @@ static void ensure_fixture(void) {
     g_fx.dict_miss = send(Dictionary, sel("new"));
     g_fx.dict_remove = send(Dictionary, sel("new"));
     for (uint64_t i = 0; i < UTIL_DICT_COUNT; i++) {
-        send(g_fx.dict_overwrite, sel("setObject:forKey:"),
-             g_fx.dict_values[i], g_fx.dict_keys[i]);
-        send(g_fx.dict_hit, sel("setObject:forKey:"),
-             g_fx.dict_values[i], g_fx.dict_keys[i]);
-        send(g_fx.dict_miss, sel("setObject:forKey:"),
-             g_fx.dict_values[i], g_fx.dict_keys[i]);
-        send(g_fx.dict_remove, sel("setObject:forKey:"),
-             g_fx.dict_values[i], g_fx.dict_keys[i]);
+        send(g_fx.dict_overwrite, sel("setObject:forKey:"), g_fx.dict_values[i], g_fx.dict_keys[i]);
+        send(g_fx.dict_hit, sel("setObject:forKey:"), g_fx.dict_values[i], g_fx.dict_keys[i]);
+        send(g_fx.dict_miss, sel("setObject:forKey:"), g_fx.dict_values[i], g_fx.dict_keys[i]);
+        send(g_fx.dict_remove, sel("setObject:forKey:"), g_fx.dict_values[i], g_fx.dict_keys[i]);
     }
 
     send(pool, sel("drain"));
@@ -214,8 +208,7 @@ static void bench_array_add(uint64_t iterations, uint64_t *sink) {
         for (uint64_t j = 0; j < UTIL_BIG_COUNT; j++) {
             send(arr, sel("addObject:"), g_fx.big_elements[j]);
         }
-        id last = send(arr, sel("objectAtIndex:"),
-                      g_fx.big_indices[UTIL_BIG_COUNT - 1u]);
+        id last = send(arr, sel("objectAtIndex:"), g_fx.big_indices[UTIL_BIG_COUNT - 1u]);
         acc += unbox_ullong(last);
         send(arr, sel("release"));
     }
@@ -227,8 +220,7 @@ static void bench_array_object_at_index(uint64_t iterations, uint64_t *sink) {
     uint64_t acc = 0;
     uint64_t idx = 0;
     for (uint64_t i = 0; i < iterations; i++) {
-        id elem = send(g_fx.arr_lookup, sel("objectAtIndex:"),
-                       g_fx.big_indices[idx]);
+        id elem = send(g_fx.arr_lookup, sel("objectAtIndex:"), g_fx.big_indices[idx]);
         acc += unbox_ullong(elem);
         idx++;
         if (idx == UTIL_BIG_COUNT) idx = 0;
@@ -253,8 +245,7 @@ static void bench_array_contains(uint64_t iterations, uint64_t *sink) {
     id pool = make_pool();
     uint64_t acc = 0;
     for (uint64_t i = 0; i < iterations; i++) {
-        id result = send(g_fx.arr_contents, sel("containsObject:"),
-                         g_fx.missing_number);
+        id result = send(g_fx.arr_contents, sel("containsObject:"), g_fx.missing_number);
         acc += unbox_bool(result) ? 1u : 2u;
         if ((i & 7u) == 7u) {
             send(pool, sel("drain"));
@@ -287,8 +278,7 @@ static void bench_dict_insert(uint64_t iterations, uint64_t *sink) {
     for (uint64_t i = 0; i < iterations; i++) {
         id dict = send(Dictionary, sel("new"));
         for (uint64_t j = 0; j < UTIL_DICT_COUNT; j++) {
-            send(dict, sel("setObject:forKey:"),
-                 g_fx.dict_values[j], g_fx.dict_keys[j]);
+            send(dict, sel("setObject:forKey:"), g_fx.dict_values[j], g_fx.dict_keys[j]);
         }
         id count = send(dict, sel("count"));
         acc += unbox_ullong(count);
@@ -309,8 +299,7 @@ static void bench_dict_overwrite(uint64_t iterations, uint64_t *sink) {
     uint64_t idx = 0;
     for (uint64_t i = 0; i < iterations; i++) {
         id value = g_fx.dict_alt_values[idx];
-        send(g_fx.dict_overwrite, sel("setObject:forKey:"),
-             value, g_fx.dict_keys[idx]);
+        send(g_fx.dict_overwrite, sel("setObject:forKey:"), value, g_fx.dict_keys[idx]);
         acc += unbox_ullong(value);
         idx++;
         if (idx == UTIL_DICT_COUNT) idx = 0;
@@ -329,8 +318,7 @@ static void bench_dict_hit(uint64_t iterations, uint64_t *sink) {
     uint64_t acc = 0;
     uint64_t idx = 0;
     for (uint64_t i = 0; i < iterations; i++) {
-        id value = send(g_fx.dict_hit, sel("objectForKey:"),
-                        g_fx.dict_keys[idx]);
+        id value = send(g_fx.dict_hit, sel("objectForKey:"), g_fx.dict_keys[idx]);
         if (value != nil) {
             acc += unbox_ullong(value);
         } else {
@@ -352,8 +340,7 @@ static void bench_dict_miss(uint64_t iterations, uint64_t *sink) {
     id pool = make_pool();
     uint64_t acc = 0;
     for (uint64_t i = 0; i < iterations; i++) {
-        id result = send(g_fx.dict_miss, sel("objectForKey:"),
-                         g_fx.dict_missing_key);
+        id result = send(g_fx.dict_miss, sel("objectForKey:"), g_fx.dict_missing_key);
         acc += result == nil ? 1u : 0u;
         if ((i & 255u) == 255u) {
             send(pool, sel("drain"));
@@ -426,8 +413,7 @@ static int verify_string_append(void) {
         send(built, sel("appendString:"), chunk);
     }
     const size_t expected = (size_t)UTIL_APPEND_REPEAT * 2u;
-    int ok = unbox_ullong(send(built, sel("length"))) ==
-             (unsigned long long)expected;
+    int ok = unbox_ullong(send(built, sel("length"))) == (unsigned long long)expected;
     const char *text = string_cstr(built);
     ok = ok && strlen(text) == expected;
     for (size_t k = 0; ok && k < expected; k++) {
@@ -488,8 +474,7 @@ static int verify_string_copy(void) {
     id orig = string_from_cstr("original");
     id bang = string_from_cstr("!");
     id copy = send(orig, sel("copy"));
-    int ok = copy != nil && copy != orig &&
-             strcmp(string_cstr(copy), "original") == 0;
+    int ok = copy != nil && copy != orig && strcmp(string_cstr(copy), "original") == 0;
     send(orig, sel("appendString:"), bang);
     ok = ok && strcmp(string_cstr(orig), "original!") == 0 &&
          strcmp(string_cstr(copy), "original") == 0;
@@ -509,8 +494,7 @@ static int verify_array_add(void) {
         send(arr, sel("addObject:"), n);
         send(n, sel("release"));
     }
-    ok = ok && unbox_ullong(send(arr, sel("count"))) ==
-               (unsigned long long)UTIL_BIG_COUNT;
+    ok = ok && unbox_ullong(send(arr, sel("count"))) == (unsigned long long)UTIL_BIG_COUNT;
     if (ok) {
         id idx0 = box_ullong(0);
         id idxmid = box_ullong(UTIL_BIG_COUNT / 2u);
@@ -518,10 +502,8 @@ static int verify_array_add(void) {
         id v0 = send(arr, sel("objectAtIndex:"), idx0);
         id vm = send(arr, sel("objectAtIndex:"), idxmid);
         id vl = send(arr, sel("objectAtIndex:"), idxlast);
-        ok = v0 != nil && unbox_ullong(v0) == 1 &&
-             vm != nil &&
-             unbox_ullong(vm) == (unsigned long long)(UTIL_BIG_COUNT / 2u + 1u) &&
-             vl != nil &&
+        ok = v0 != nil && unbox_ullong(v0) == 1 && vm != nil &&
+             unbox_ullong(vm) == (unsigned long long)(UTIL_BIG_COUNT / 2u + 1u) && vl != nil &&
              unbox_ullong(vl) == (unsigned long long)UTIL_BIG_COUNT;
         send(idx0, sel("release"));
         send(idxmid, sel("release"));
@@ -633,12 +615,9 @@ static int verify_array_copy(void) {
     id i0 = box_ullong(0);
     id i1 = box_ullong(1);
     id i2 = box_ullong(2);
-    ok = ok && send(copy, sel("objectAtIndex:"), i0) ==
-                   send(arr, sel("objectAtIndex:"), i0);
-    ok = ok && send(copy, sel("objectAtIndex:"), i1) ==
-                   send(arr, sel("objectAtIndex:"), i1);
-    ok = ok && send(copy, sel("objectAtIndex:"), i2) ==
-                   send(arr, sel("objectAtIndex:"), i2);
+    ok = ok && send(copy, sel("objectAtIndex:"), i0) == send(arr, sel("objectAtIndex:"), i0);
+    ok = ok && send(copy, sel("objectAtIndex:"), i1) == send(arr, sel("objectAtIndex:"), i1);
+    ok = ok && send(copy, sel("objectAtIndex:"), i2) == send(arr, sel("objectAtIndex:"), i2);
     id four = box_ullong(4);
     send(copy, sel("addObject:"), four);
     send(four, sel("release"));
@@ -743,8 +722,7 @@ static int verify_dict_hit(void) {
     id lk2 = string_from_cstr("two");
     id got1 = send(dict, sel("objectForKey:"), lk1);
     id got2 = send(dict, sel("objectForKey:"), lk2);
-    int ok = got1 == v1 && got2 == v2 &&
-             unbox_ullong(got1) == 11 && unbox_ullong(got2) == 22;
+    int ok = got1 == v1 && got2 == v2 && unbox_ullong(got1) == 11 && unbox_ullong(got2) == 22;
     ok = ok && send(dict, sel("objectForKey:"), k1) == v1;
     ok = ok && unbox_ullong(send(dict, sel("count"))) == 2;
     send(lk1, sel("release"));
@@ -810,8 +788,7 @@ static int verify_dict_remove(void) {
     ok = ok && unbox_ullong(send(v2, sel("retainCount"))) == 2;
     id absent = string_from_cstr("zzz");
     id removed = send(dict, sel("removeObjectForKey:"), absent);
-    ok = ok && removed == nil &&
-         unbox_ullong(send(dict, sel("count"))) == 3;
+    ok = ok && removed == nil && unbox_ullong(send(dict, sel("count"))) == 3;
     send(absent, sel("release"));
     send(k2_copy, sel("release"));
     send(k1, sel("release"));
@@ -826,46 +803,38 @@ static int verify_dict_remove(void) {
 }
 
 void oop_bench_register_utility(void) {
-    oop_bench_add(OOP_BENCH_GROUP_UTILITY, "String: length", 1,
-                  bench_string_length, verify_string_length);
-    oop_bench_add(OOP_BENCH_GROUP_UTILITY, "String: byteAt:", 1,
-                  bench_string_byte_at, verify_string_byte_at);
-    oop_bench_add(OOP_BENCH_GROUP_UTILITY, "String: appendString:",
-                  UTIL_APPEND_REPEAT, bench_string_append,
-                  verify_string_append);
-    oop_bench_add(OOP_BENCH_GROUP_UTILITY, "String: isEqual:", 1,
-                  bench_string_is_equal, verify_string_is_equal);
-    oop_bench_add(OOP_BENCH_GROUP_UTILITY, "String: hash", 1,
-                  bench_string_hash, verify_string_hash);
-    oop_bench_add(OOP_BENCH_GROUP_UTILITY, "String: copy + release", 1,
-                  bench_string_copy_release, verify_string_copy);
+    oop_bench_add(OOP_BENCH_GROUP_UTILITY, "String: length", 1, bench_string_length,
+                  verify_string_length);
+    oop_bench_add(OOP_BENCH_GROUP_UTILITY, "String: byteAt:", 1, bench_string_byte_at,
+                  verify_string_byte_at);
+    oop_bench_add(OOP_BENCH_GROUP_UTILITY, "String: appendString:", UTIL_APPEND_REPEAT,
+                  bench_string_append, verify_string_append);
+    oop_bench_add(OOP_BENCH_GROUP_UTILITY, "String: isEqual:", 1, bench_string_is_equal,
+                  verify_string_is_equal);
+    oop_bench_add(OOP_BENCH_GROUP_UTILITY, "String: hash", 1, bench_string_hash,
+                  verify_string_hash);
+    oop_bench_add(OOP_BENCH_GROUP_UTILITY, "String: copy + release", 1, bench_string_copy_release,
+                  verify_string_copy);
 
-    oop_bench_add(OOP_BENCH_GROUP_UTILITY, "Array: addObject:",
-                  UTIL_BIG_COUNT, bench_array_add, verify_array_add);
-    oop_bench_add(OOP_BENCH_GROUP_UTILITY, "Array: objectAtIndex:", 1,
-                  bench_array_object_at_index,
+    oop_bench_add(OOP_BENCH_GROUP_UTILITY, "Array: addObject:", UTIL_BIG_COUNT, bench_array_add,
+                  verify_array_add);
+    oop_bench_add(OOP_BENCH_GROUP_UTILITY, "Array: objectAtIndex:", 1, bench_array_object_at_index,
                   verify_array_object_at_index);
-    oop_bench_add(OOP_BENCH_GROUP_UTILITY,
-                  "Array: removeObjectAtIndex: 0 (steady state)", 1,
+    oop_bench_add(OOP_BENCH_GROUP_UTILITY, "Array: removeObjectAtIndex: 0 (steady state)", 1,
                   bench_array_remove_steady, verify_array_remove);
-    oop_bench_add(OOP_BENCH_GROUP_UTILITY, "Array: containsObject:", 1,
-                  bench_array_contains, verify_array_contains);
-    oop_bench_add(OOP_BENCH_GROUP_UTILITY, "Array: copy + release", 1,
-                  bench_array_copy_release, verify_array_copy);
+    oop_bench_add(OOP_BENCH_GROUP_UTILITY, "Array: containsObject:", 1, bench_array_contains,
+                  verify_array_contains);
+    oop_bench_add(OOP_BENCH_GROUP_UTILITY, "Array: copy + release", 1, bench_array_copy_release,
+                  verify_array_copy);
 
-    oop_bench_add(OOP_BENCH_GROUP_UTILITY,
-                  "Dictionary: setObject:forKey: insert",
-                  UTIL_DICT_COUNT, bench_dict_insert, verify_dict_insert);
-    oop_bench_add(OOP_BENCH_GROUP_UTILITY,
-                  "Dictionary: setObject:forKey: overwrite", 1,
+    oop_bench_add(OOP_BENCH_GROUP_UTILITY, "Dictionary: setObject:forKey: insert", UTIL_DICT_COUNT,
+                  bench_dict_insert, verify_dict_insert);
+    oop_bench_add(OOP_BENCH_GROUP_UTILITY, "Dictionary: setObject:forKey: overwrite", 1,
                   bench_dict_overwrite, verify_dict_overwrite);
-    oop_bench_add(OOP_BENCH_GROUP_UTILITY,
-                  "Dictionary: objectForKey: hit", 1,
-                  bench_dict_hit, verify_dict_hit);
-    oop_bench_add(OOP_BENCH_GROUP_UTILITY,
-                  "Dictionary: objectForKey: miss", 1,
-                  bench_dict_miss, verify_dict_miss);
-    oop_bench_add(OOP_BENCH_GROUP_UTILITY,
-                  "Dictionary: removeObjectForKey: (steady state)", 1,
+    oop_bench_add(OOP_BENCH_GROUP_UTILITY, "Dictionary: objectForKey: hit", 1, bench_dict_hit,
+                  verify_dict_hit);
+    oop_bench_add(OOP_BENCH_GROUP_UTILITY, "Dictionary: objectForKey: miss", 1, bench_dict_miss,
+                  verify_dict_miss);
+    oop_bench_add(OOP_BENCH_GROUP_UTILITY, "Dictionary: removeObjectForKey: (steady state)", 1,
                   bench_dict_remove_steady, verify_dict_remove);
 }

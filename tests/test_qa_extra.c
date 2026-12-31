@@ -16,11 +16,11 @@
 
 static int g_qa_deallocs;
 
-static id qa_counting_dealloc(id self, Method _cmd, const id *args, size_t argc) {
+static id qa_counting_dealloc(id self, Method cmd, const id *args, size_t argc) {
     (void)args;
     (void)argc;
     g_qa_deallocs++;
-    return sendSuper(self, _cmd, sel("dealloc"));
+    return sendSuper(self, cmd, sel("dealloc"));
 }
 
 static Class qa_tracked_class(const char *name) {
@@ -79,53 +79,53 @@ static long long qa_byte_at_c(id s, int i) {
 
 static Class g_qa_sup_base, g_qa_sup_mid, g_qa_sup_leaf;
 
-static id qa_sup_label_base(id self, Method _cmd, const id *args, size_t argc) {
+static id qa_sup_label_base(id self, Method cmd, const id *args, size_t argc) {
     (void)self;
     (void)args;
     (void)argc;
-    TEST_ASSERT_PTR_EQ(method_getOwner(_cmd), g_qa_sup_base);
-    TEST_ASSERT_PTR_EQ(method_getName(_cmd), sel("label"));
+    TEST_ASSERT_PTR_EQ(method_getOwner(cmd), g_qa_sup_base);
+    TEST_ASSERT_PTR_EQ(method_getName(cmd), sel("label"));
     return Object;
 }
 
-static id qa_sup_label_mid(id self, Method _cmd, const id *args, size_t argc) {
+static id qa_sup_label_mid(id self, Method cmd, const id *args, size_t argc) {
     (void)args;
     (void)argc;
-    TEST_ASSERT_PTR_EQ(method_getOwner(_cmd), g_qa_sup_mid);
-    return sendSuper(self, _cmd, sel("label"));
+    TEST_ASSERT_PTR_EQ(method_getOwner(cmd), g_qa_sup_mid);
+    return sendSuper(self, cmd, sel("label"));
 }
 
-static id qa_sup_label_leaf(id self, Method _cmd, const id *args, size_t argc) {
+static id qa_sup_label_leaf(id self, Method cmd, const id *args, size_t argc) {
     (void)args;
     (void)argc;
-    TEST_ASSERT_PTR_EQ(method_getOwner(_cmd), g_qa_sup_leaf);
-    return sendSuper(self, _cmd, sel("label"));
+    TEST_ASSERT_PTR_EQ(method_getOwner(cmd), g_qa_sup_leaf);
+    return sendSuper(self, cmd, sel("label"));
 }
 
-static id qa_sup_pick_base(id self, Method _cmd, const id *args, size_t argc) {
+static id qa_sup_pick_base(id self, Method cmd, const id *args, size_t argc) {
     (void)self;
     TEST_ASSERT_INT_EQ(argc, 2);
-    TEST_ASSERT_PTR_EQ(method_getOwner(_cmd), class_getMetaclass(g_qa_sup_base));
+    TEST_ASSERT_PTR_EQ(method_getOwner(cmd), class_getMetaclass(g_qa_sup_base));
     return args[1];
 }
 
-static id qa_sup_pick_mid(id self, Method _cmd, const id *args, size_t argc) {
+static id qa_sup_pick_mid(id self, Method cmd, const id *args, size_t argc) {
     TEST_ASSERT_INT_EQ(argc, 2);
-    TEST_ASSERT_PTR_EQ(method_getOwner(_cmd), class_getMetaclass(g_qa_sup_mid));
-    return sendSuper(self, _cmd, sel("pick:also:"), args[0], args[1]);
+    TEST_ASSERT_PTR_EQ(method_getOwner(cmd), class_getMetaclass(g_qa_sup_mid));
+    return sendSuper(self, cmd, sel("pick:also:"), args[0], args[1]);
 }
 
-static id qa_sup_pick_leaf(id self, Method _cmd, const id *args, size_t argc) {
+static id qa_sup_pick_leaf(id self, Method cmd, const id *args, size_t argc) {
     TEST_ASSERT_INT_EQ(argc, 2);
-    TEST_ASSERT_PTR_EQ(method_getOwner(_cmd), class_getMetaclass(g_qa_sup_leaf));
-    return sendSuper(self, _cmd, sel("pick:also:"), args[0], args[1]);
+    TEST_ASSERT_PTR_EQ(method_getOwner(cmd), class_getMetaclass(g_qa_sup_leaf));
+    return sendSuper(self, cmd, sel("pick:also:"), args[0], args[1]);
 }
 
-static id qa_sup_class_label(id self, Method _cmd, const id *args, size_t argc) {
+static id qa_sup_class_label(id self, Method cmd, const id *args, size_t argc) {
     (void)self;
     (void)args;
     (void)argc;
-    TEST_ASSERT_PTR_EQ(method_getOwner(_cmd), class_getMetaclass(g_qa_sup_base));
+    TEST_ASSERT_PTR_EQ(method_getOwner(cmd), class_getMetaclass(g_qa_sup_base));
     return g_qa_sup_mid;
 }
 
@@ -154,18 +154,24 @@ static void qa_class_super_chain_and_dispatch(void) {
     /* Same selector "label" also exists as a class method on the base metaclass. */
     class_addClassMethod(g_qa_sup_base, sel("label"), qa_sup_class_label, OOP_OWNERSHIP_AUTO);
 
-    TEST_ASSERT_PTR_EQ(method_getOwner(class_getMethod(g_qa_sup_leaf, sel("label"))), g_qa_sup_leaf);
-    TEST_ASSERT_PTR_EQ(method_getOwner(class_getMethod(g_qa_sup_base, sel("label"))), g_qa_sup_base);
-    TEST_ASSERT_PTR_EQ(method_getOwner(class_getMethod(class_getMetaclass(g_qa_sup_base), sel("label"))),
-                       class_getMetaclass(g_qa_sup_base));
-    TEST_ASSERT_PTR_EQ(method_getOwner(class_getMethod(class_getMetaclass(g_qa_sup_leaf), sel("pick:also:"))),
-                       class_getMetaclass(g_qa_sup_leaf));
+    TEST_ASSERT_PTR_EQ(method_getOwner(class_getMethod(g_qa_sup_leaf, sel("label"))),
+                       g_qa_sup_leaf);
+    TEST_ASSERT_PTR_EQ(method_getOwner(class_getMethod(g_qa_sup_base, sel("label"))),
+                       g_qa_sup_base);
+    TEST_ASSERT_PTR_EQ(
+        method_getOwner(class_getMethod(class_getMetaclass(g_qa_sup_base), sel("label"))),
+        class_getMetaclass(g_qa_sup_base));
+    TEST_ASSERT_PTR_EQ(
+        method_getOwner(class_getMethod(class_getMetaclass(g_qa_sup_leaf), sel("pick:also:"))),
+        class_getMetaclass(g_qa_sup_leaf));
     /* Class methods live on metaclasses, not on the instance class chain. */
     TEST_ASSERT(class_getMethod(g_qa_sup_leaf, sel("pick:also:")) == nil);
     TEST_ASSERT(class_getMethod(g_qa_sup_leaf, sel("absent")) == nil);
     TEST_ASSERT(class_getMethodImplementation(g_qa_sup_leaf, sel("absent")) == NULL);
-    TEST_ASSERT(method_getImplementation(class_getMethod(g_qa_sup_base, sel("label"))) == qa_sup_label_base);
-    TEST_ASSERT(method_getImplementation(class_getMethod(g_qa_sup_leaf, sel("label"))) == qa_sup_label_leaf);
+    TEST_ASSERT(method_getImplementation(class_getMethod(g_qa_sup_base, sel("label"))) ==
+                qa_sup_label_base);
+    TEST_ASSERT(method_getImplementation(class_getMethod(g_qa_sup_leaf, sel("label"))) ==
+                qa_sup_label_leaf);
 
     id b = send(g_qa_sup_base, sel("new"));
     id m = send(g_qa_sup_mid, sel("new"));
@@ -174,12 +180,16 @@ static void qa_class_super_chain_and_dispatch(void) {
     TEST_ASSERT_PTR_EQ(send(m, sel("label")), Object);
     TEST_ASSERT_PTR_EQ(send(l, sel("label")), Object);
 
-    TEST_ASSERT_PTR_EQ(send(g_qa_sup_base, sel("pick:also:"), g_qa_sup_base, g_qa_sup_leaf), g_qa_sup_leaf);
-    TEST_ASSERT_PTR_EQ(send(g_qa_sup_mid, sel("pick:also:"), g_qa_sup_base, g_qa_sup_leaf), g_qa_sup_leaf);
-    TEST_ASSERT_PTR_EQ(send(g_qa_sup_leaf, sel("pick:also:"), g_qa_sup_base, g_qa_sup_leaf), g_qa_sup_leaf);
+    TEST_ASSERT_PTR_EQ(send(g_qa_sup_base, sel("pick:also:"), g_qa_sup_base, g_qa_sup_leaf),
+                       g_qa_sup_leaf);
+    TEST_ASSERT_PTR_EQ(send(g_qa_sup_mid, sel("pick:also:"), g_qa_sup_base, g_qa_sup_leaf),
+                       g_qa_sup_leaf);
+    TEST_ASSERT_PTR_EQ(send(g_qa_sup_leaf, sel("pick:also:"), g_qa_sup_base, g_qa_sup_leaf),
+                       g_qa_sup_leaf);
 
     TEST_ASSERT_PTR_EQ(send(g_qa_sup_base, sel("label")), g_qa_sup_mid);
-    TEST_ASSERT_PTR_EQ(send(g_qa_sup_leaf, sel("label")), g_qa_sup_mid); /* inherited class method */
+    TEST_ASSERT_PTR_EQ(send(g_qa_sup_leaf, sel("label")),
+                       g_qa_sup_mid); /* inherited class method */
 
     TEST_ASSERT(unbox_bool(send(l, sel("respondsToSelector:"), sel("label"))));
     TEST_ASSERT(!unbox_bool(send(l, sel("respondsToSelector:"), sel("pick:also:"))));
@@ -362,20 +372,20 @@ static void qa_mrc_nested_pools_and_immortal(void) {
 /* 4. send(nil, ...) and wide argument lists (16 and 17 arguments)     */
 /* ------------------------------------------------------------------ */
 
-static id qa_arg16(id self, Method _cmd, const id *args, size_t argc) {
+static id qa_arg16(id self, Method cmd, const id *args, size_t argc) {
     (void)self;
     TEST_ASSERT_INT_EQ(argc, 16);
-    TEST_ASSERT_PTR_EQ(method_getName(_cmd),
+    TEST_ASSERT_PTR_EQ(method_getName(cmd),
                        sel("a1:a2:a3:a4:a5:a6:a7:a8:a9:a10:a11:a12:a13:a14:a15:a16:"));
     TEST_ASSERT_PTR_EQ(args[0], Object);
     TEST_ASSERT_PTR_EQ(args[15], String);
     return args[14];
 }
 
-static id qa_arg17(id self, Method _cmd, const id *args, size_t argc) {
+static id qa_arg17(id self, Method cmd, const id *args, size_t argc) {
     (void)self;
     TEST_ASSERT_INT_EQ(argc, 17);
-    TEST_ASSERT_PTR_EQ(method_getName(_cmd),
+    TEST_ASSERT_PTR_EQ(method_getName(cmd),
                        sel("x1:x2:x3:x4:x5:x6:x7:x8:x9:x10:x11:x12:x13:x14:x15:x16:x17:"));
     TEST_ASSERT_PTR_EQ(args[0], Object);
     TEST_ASSERT_PTR_EQ(args[8], Array);
@@ -391,21 +401,23 @@ static void qa_send_nil_and_wide_arity(void) {
                          qa_arg16, OOP_OWNERSHIP_AUTO);
     class_addClassMethod(c, sel("x1:x2:x3:x4:x5:x6:x7:x8:x9:x10:x11:x12:x13:x14:x15:x16:x17:"),
                          qa_arg17, OOP_OWNERSHIP_AUTO);
-    TEST_ASSERT_INT_EQ(sel_getArity(sel("a1:a2:a3:a4:a5:a6:a7:a8:a9:a10:a11:a12:a13:a14:a15:a16:")), 16);
-    TEST_ASSERT_INT_EQ(sel_getArity(sel("x1:x2:x3:x4:x5:x6:x7:x8:x9:x10:x11:x12:x13:x14:x15:x16:x17:")), 17);
+    TEST_ASSERT_INT_EQ(sel_getArity(sel("a1:a2:a3:a4:a5:a6:a7:a8:a9:a10:a11:a12:a13:a14:a15:a16:")),
+                       16);
+    TEST_ASSERT_INT_EQ(
+        sel_getArity(sel("x1:x2:x3:x4:x5:x6:x7:x8:x9:x10:x11:x12:x13:x14:x15:x16:x17:")), 17);
 
     /* nil receiver short-circuits before selector lookup (even for unknown selectors). */
     TEST_ASSERT_PTR_EQ(send(nil, sel("totallyUnknown:selector:withArgs:"), Object, String), nil);
     TEST_ASSERT_PTR_EQ(send(nil, nil), nil);
 
-    id r16 = send(c, sel("a1:a2:a3:a4:a5:a6:a7:a8:a9:a10:a11:a12:a13:a14:a15:a16:"),
-                  Object, Number, Value, Pointer, Null, String, Array, Dictionary, Object, Number,
-                  Value, Pointer, Null, String, Pointer, String);
+    id r16 = send(c, sel("a1:a2:a3:a4:a5:a6:a7:a8:a9:a10:a11:a12:a13:a14:a15:a16:"), Object, Number,
+                  Value, Pointer, Null, String, Array, Dictionary, Object, Number, Value, Pointer,
+                  Null, String, Pointer, String);
     TEST_ASSERT_PTR_EQ(r16, Pointer);
 
-    id r17 = send(c, sel("x1:x2:x3:x4:x5:x6:x7:x8:x9:x10:x11:x12:x13:x14:x15:x16:x17:"),
-                  Object, Number, Value, Pointer, Null, String, Array, Dictionary, Array, Object,
-                  Number, Value, Pointer, Null, String, Dictionary, String);
+    id r17 = send(c, sel("x1:x2:x3:x4:x5:x6:x7:x8:x9:x10:x11:x12:x13:x14:x15:x16:x17:"), Object,
+                  Number, Value, Pointer, Null, String, Array, Dictionary, Array, Object, Number,
+                  Value, Pointer, Null, String, Dictionary, String);
     TEST_ASSERT_PTR_EQ(r17, Dictionary);
 }
 
@@ -516,7 +528,8 @@ static void qa_number_cross_type_equality(void) {
 
     send(i1, sel("release"));
     send(c0, sel("release"));
-    for (int i = 0; i < 6; i++) send(ones[i], sel("release"));
+    for (int i = 0; i < 6; i++)
+        send(ones[i], sel("release"));
     send(nz, sel("release"));
     send(d0, sel("release"));
     send(big, sel("release"));
@@ -540,12 +553,13 @@ static void qa_number_cross_type_equality(void) {
 static void qa_string_bytes_self_append_copy(void) {
     oop_runtime_init();
     id pool = send(send(AutoreleasePool, sel("alloc")), sel("init"));
-    static const char pat[5] = { 'a', 0, 'b', 0, 'c' };
+    static const char pat[5] = {'a', 0, 'b', 0, 'c'};
 
     id raw = string_from_bytes(pat, 5);
     TEST_ASSERT_INT_EQ(qa_str_len(raw), 5);
     TEST_ASSERT(strcmp(string_cstr(raw), "a") == 0);
-    for (int i = 0; i < 5; i++) TEST_ASSERT_INT_EQ(qa_byte_at_c(raw, i), pat[i]);
+    for (int i = 0; i < 5; i++)
+        TEST_ASSERT_INT_EQ(qa_byte_at_c(raw, i), pat[i]);
 
     id same = string_from_bytes(pat, 5);
     TEST_ASSERT(qa_str_eq(raw, same));
@@ -569,9 +583,11 @@ static void qa_string_bytes_self_append_copy(void) {
     /* Self-append across embedded NUL bytes forces growth and must use the new buffer. */
     TEST_ASSERT_PTR_EQ(send(raw, sel("appendString:"), raw), nil);
     TEST_ASSERT_INT_EQ(qa_str_len(raw), 10);
-    for (int i = 0; i < 10; i++) TEST_ASSERT_INT_EQ(qa_byte_at_c(raw, i), pat[i % 5]);
+    for (int i = 0; i < 10; i++)
+        TEST_ASSERT_INT_EQ(qa_byte_at_c(raw, i), pat[i % 5]);
     TEST_ASSERT_INT_EQ(qa_str_len(cp), 5); /* copy unaffected by growing original */
-    for (int i = 0; i < 5; i++) TEST_ASSERT_INT_EQ(qa_byte_at_c(cp, i), pat[i]);
+    for (int i = 0; i < 5; i++)
+        TEST_ASSERT_INT_EQ(qa_byte_at_c(cp, i), pat[i]);
     TEST_ASSERT(qa_str_eq(cp, same));
     send(same, sel("release"));
 
@@ -634,7 +650,7 @@ static void qa_containers_null_and_dict_keys(void) {
     TEST_ASSERT_INT_EQ(qa_arr_count(arr), 2);
     TEST_ASSERT_PTR_EQ(send(arr, sel("objectAtIndex:"), idx1), t1);
     send(t1, sel("release"));
-    TEST_ASSERT_INT_EQ(g_qa_deallocs, 0); /* array keeps t1 alive */
+    TEST_ASSERT_INT_EQ(g_qa_deallocs, 0);                         /* array keeps t1 alive */
     send(arr, sel("replaceObjectAtIndex:withObject:"), idx1, t1); /* same element */
     TEST_ASSERT_INT_EQ(g_qa_deallocs, 0);
     id t2 = send(tracked, sel("new"));
@@ -684,11 +700,11 @@ static void qa_containers_null_and_dict_keys(void) {
     id ksame = string_from_cstr("same");
     id tsame = send(tracked, sel("new"));
     qa_set(d, tsame, ksame);
-    send(tsame, sel("release"));              /* dictionary is now sole owner */
+    send(tsame, sel("release")); /* dictionary is now sole owner */
     TEST_ASSERT_INT_EQ(g_qa_deallocs, 2);
     TEST_ASSERT(unbox_ullong(send(tsame, sel("retainCount"))) == 1);
     qa_set(d, tsame, ksame);
-    TEST_ASSERT_INT_EQ(g_qa_deallocs, 2);     /* still alive; repeated write is safe */
+    TEST_ASSERT_INT_EQ(g_qa_deallocs, 2); /* still alive; repeated write is safe */
     TEST_ASSERT_PTR_EQ(send(d, sel("objectForKey:"), ksame), tsame);
     TEST_ASSERT(unbox_ullong(send(tsame, sel("retainCount"))) == 1);
     id tsame2 = send(tracked, sel("new"));
@@ -758,32 +774,32 @@ static void qa_containers_null_and_dict_keys(void) {
 /* 8. Ownership flag inference/overrides, replace semantics            */
 /* ------------------------------------------------------------------ */
 
-static id qa_ret_self(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd;
+static id qa_ret_self(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
     (void)args;
     (void)argc;
     return self;
 }
 
-static id qa_ret_object(id self, Method _cmd, const id *args, size_t argc) {
+static id qa_ret_object(id self, Method cmd, const id *args, size_t argc) {
     (void)self;
-    (void)_cmd;
+    (void)cmd;
     (void)args;
     (void)argc;
     return Object;
 }
 
-static id qa_ret_string(id self, Method _cmd, const id *args, size_t argc) {
+static id qa_ret_string(id self, Method cmd, const id *args, size_t argc) {
     (void)self;
-    (void)_cmd;
+    (void)cmd;
     (void)args;
     (void)argc;
     return String;
 }
 
-static id qa_choose_second(id self, Method _cmd, const id *args, size_t argc) {
+static id qa_choose_second(id self, Method cmd, const id *args, size_t argc) {
     (void)self;
-    (void)_cmd;
+    (void)cmd;
     (void)argc;
     return args[1];
 }
@@ -798,20 +814,20 @@ static void qa_ownership_flags_and_replace(void) {
     oop_runtime_init();
     Class flags = class_create("TQAFlags", Object);
     static const QaOwnCase cases[] = {
-        { "alloc", OOP_OWNERSHIP_AUTO, 1 },
-        { "new", OOP_OWNERSHIP_AUTO, 1 },
-        { "copy", OOP_OWNERSHIP_AUTO, 1 },
-        { "mutableCopy", OOP_OWNERSHIP_AUTO, 1 },
-        { "copyThing:", OOP_OWNERSHIP_AUTO, 0 },
-        { "newValue:", OOP_OWNERSHIP_AUTO, 0 },
-        { "allocate:", OOP_OWNERSHIP_AUTO, 0 },
-        { "mutableCopyWithZone:", OOP_OWNERSHIP_AUTO, 0 },
-        { "copyExplicitNo", OOP_RETURNS_NOT_OWNED, 0 },
-        { "newExplicitNo:", OOP_RETURNS_NOT_OWNED, 0 },
-        { "mutableCopyExplicitNo", OOP_RETURNS_NOT_OWNED, 0 },
-        { "customOwned", OOP_RETURNS_OWNED, 1 },
-        { "customOwned:", OOP_RETURNS_OWNED, 1 },
-        { "plainNotOwned", OOP_RETURNS_NOT_OWNED, 0 },
+        {"alloc", OOP_OWNERSHIP_AUTO, 1},
+        {"new", OOP_OWNERSHIP_AUTO, 1},
+        {"copy", OOP_OWNERSHIP_AUTO, 1},
+        {"mutableCopy", OOP_OWNERSHIP_AUTO, 1},
+        {"copyThing:", OOP_OWNERSHIP_AUTO, 0},
+        {"newValue:", OOP_OWNERSHIP_AUTO, 0},
+        {"allocate:", OOP_OWNERSHIP_AUTO, 0},
+        {"mutableCopyWithZone:", OOP_OWNERSHIP_AUTO, 0},
+        {"copyExplicitNo", OOP_RETURNS_NOT_OWNED, 0},
+        {"newExplicitNo:", OOP_RETURNS_NOT_OWNED, 0},
+        {"mutableCopyExplicitNo", OOP_RETURNS_NOT_OWNED, 0},
+        {"customOwned", OOP_RETURNS_OWNED, 1},
+        {"customOwned:", OOP_RETURNS_OWNED, 1},
+        {"plainNotOwned", OOP_RETURNS_NOT_OWNED, 0},
     };
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
         SEL s = sel(cases[i].name);
@@ -990,7 +1006,8 @@ static void qa_abort_metaclass_alloc(void) {
 
 void oop_register_qa_tests(void) {
     oop_test_add("qa_class_super_chain_and_dispatch", qa_class_super_chain_and_dispatch, 0);
-    oop_test_add("qa_runtime_properties_strong_weak_copy", qa_runtime_properties_strong_weak_copy, 0);
+    oop_test_add("qa_runtime_properties_strong_weak_copy", qa_runtime_properties_strong_weak_copy,
+                 0);
     oop_test_add("qa_mrc_nested_pools_and_immortal", qa_mrc_nested_pools_and_immortal, 0);
     oop_test_add("qa_send_nil_and_wide_arity", qa_send_nil_and_wide_arity, 0);
     oop_test_add("qa_number_cross_type_equality", qa_number_cross_type_equality, 0);
@@ -999,7 +1016,8 @@ void oop_register_qa_tests(void) {
     oop_test_add("qa_ownership_flags_and_replace", qa_ownership_flags_and_replace, 0);
     oop_test_add("qa_property_auto_finalize_layout", qa_property_auto_finalize_layout, 0);
     oop_test_add("qa_abort_property_after_auto_finalize", qa_abort_property_after_auto_finalize, 1);
-    oop_test_add("qa_abort_property_offset_before_finalize", qa_abort_property_offset_before_finalize, 1);
+    oop_test_add("qa_abort_property_offset_before_finalize",
+                 qa_abort_property_offset_before_finalize, 1);
     oop_test_add("qa_abort_internal_property_alloc", qa_abort_internal_property_alloc, 1);
     oop_test_add("qa_abort_autorelease_without_pool", qa_abort_autorelease_without_pool, 1);
     oop_test_add("qa_abort_metaclass_alloc", qa_abort_metaclass_alloc, 1);

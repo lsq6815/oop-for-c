@@ -4,8 +4,8 @@
 #include <stdlib.h>
 #include <time.h>
 
-#define OOP_BENCH_MAX_CASES 128
-#define OOP_BENCH_SAMPLES 3
+#define OOP_BENCH_MAX_CASES      128
+#define OOP_BENCH_SAMPLES        3
 #define OOP_BENCH_TARGET_SECONDS 0.100
 #define OOP_BENCH_MAX_ITERATIONS (1ULL << 40)
 
@@ -29,27 +29,41 @@ static void write_field(FILE *out, const char *text) {
     if (text == NULL) return;
     for (const unsigned char *p = (const unsigned char *)text; *p != '\0'; p++) {
         switch (*p) {
-        case '\\': fputs("\\\\", out); break;
-        case '\t': fputs("\\t", out); break;
-        case '\n': fputs("\\n", out); break;
-        case '\r': fputs("\\r", out); break;
-        default: fputc((int)*p, out); break;
+        case '\\':
+            fputs("\\\\", out);
+            break;
+        case '\t':
+            fputs("\\t", out);
+            break;
+        case '\n':
+            fputs("\\n", out);
+            break;
+        case '\r':
+            fputs("\\r", out);
+            break;
+        default:
+            fputc((int)*p, out);
+            break;
         }
     }
 }
 
 static const char *group_title(OopBenchGroup group) {
     switch (group) {
-    case OOP_BENCH_GROUP_CORE: return "Core API";
-    case OOP_BENCH_GROUP_RUNTIME: return "Runtime";
-    case OOP_BENCH_GROUP_UTILITY: return "Utility classes";
-    case OOP_BENCH_GROUP_COMPOSITE: return "Composite scenarios";
-    default: return "Unknown";
+    case OOP_BENCH_GROUP_CORE:
+        return "Core API";
+    case OOP_BENCH_GROUP_RUNTIME:
+        return "Runtime";
+    case OOP_BENCH_GROUP_UTILITY:
+        return "Utility classes";
+    case OOP_BENCH_GROUP_COMPOSITE:
+        return "Composite scenarios";
+    default:
+        return "Unknown";
     }
 }
 
-void oop_bench_add(OopBenchGroup group, const char *name,
-                   uint64_t ops_per_iteration, OopBenchFn fn,
+void oop_bench_add(OopBenchGroup group, const char *name, uint64_t ops_per_iteration, OopBenchFn fn,
                    OopBenchVerifyFn verify) {
     if (g_case_count >= OOP_BENCH_MAX_CASES) {
         fprintf(stderr, "bench: too many benchmark cases\n");
@@ -92,10 +106,10 @@ static uint64_t seconds_to_ns(double seconds) {
 }
 
 static double median3(double a, double b, double c) {
-    if (a > b) { double t = a; a = b; b = t; }
-    if (b > c) { double t = b; b = c; c = t; }
-    if (a > b) { double t = a; a = b; b = t; }
-    return b;
+    double low_ab = a < b ? a : b;
+    double high_ab = a < b ? b : a;
+    double middle = c < high_ab ? c : high_ab;
+    return low_ab > middle ? low_ab : middle;
 }
 
 int bench_run_all(void) {
@@ -142,8 +156,7 @@ int bench_run_all(void) {
 
         uint64_t iterations = 1;
         double elapsed = measure(c->fn, iterations, &sink);
-        while (elapsed < OOP_BENCH_TARGET_SECONDS &&
-               iterations <= OOP_BENCH_MAX_ITERATIONS / 2) {
+        while (elapsed < OOP_BENCH_TARGET_SECONDS && iterations <= OOP_BENCH_MAX_ITERATIONS / 2) {
             iterations *= 2;
             elapsed = measure(c->fn, iterations, &sink);
         }
@@ -163,19 +176,18 @@ int bench_run_all(void) {
             write_field(stdout, c->name);
             printf("\t%.3f\t%.3f\n", ns_per_op, mops);
         } else {
-            printf("  %-52s %10.2f ns/op %10.3f Mops/s\n",
-                   c->name, ns_per_op, mops);
+            printf("  %-52s %10.2f ns/op %10.3f Mops/s\n", c->name, ns_per_op, mops);
         }
         fflush(stdout);
     }
 
     double suite_seconds = now_seconds() - suite_start;
     if (g_machine) {
-        printf("OOP_BENCH_SUMMARY\t%d\t%d\t%d\t%llu\n", g_case_count, passed,
-               failed, (unsigned long long)seconds_to_ns(suite_seconds));
+        printf("OOP_BENCH_SUMMARY\t%d\t%d\t%d\t%llu\n", g_case_count, passed, failed,
+               (unsigned long long)seconds_to_ns(suite_seconds));
     } else {
-        printf("\nSummary: %d benchmarks, %d passed, %d failed in %.3fs\n",
-               g_case_count, passed, failed, suite_seconds);
+        printf("\nSummary: %d benchmarks, %d passed, %d failed in %.3fs\n", g_case_count, passed,
+               failed, suite_seconds);
         printf("sink: %llu\n", (unsigned long long)sink);
     }
     fflush(stdout);

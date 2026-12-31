@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define COMPOSITE_FNV_SEED 1469598103934665603ULL
+#define COMPOSITE_FNV_SEED  1469598103934665603ULL
 #define COMPOSITE_FNV_PRIME 1099511628211ULL
 
 static id make_pool(void) {
@@ -16,7 +16,7 @@ static id make_pool(void) {
 /* 1. Sort 128 Numbers (selection sort on Array)                            */
 /* ------------------------------------------------------------------------- */
 
-#define SORT_COUNT 128
+#define SORT_COUNT        128
 #define SORT_VERIFY_COUNT 8
 
 static id g_sort_indices[SORT_COUNT];
@@ -129,9 +129,9 @@ static int verify_sort_numbers(void) {
 /* ------------------------------------------------------------------------- */
 
 #define CACHE_KEY_COUNT 128
-#define CACHE_CAPACITY 64
+#define CACHE_CAPACITY  64
 #define CACHE_BATCH_OPS 1024u
-#define CACHE_MISS_TAG 0x9E3779B97F4A7C15ULL
+#define CACHE_MISS_TAG  0x9E3779B97F4A7C15ULL
 
 static int g_cache_ready = 0;
 static id g_cache_keys[CACHE_KEY_COUNT];
@@ -173,8 +173,7 @@ static void cache_put(id dict, id queue, size_t *len, id key, id value) {
     (*len)++;
 }
 
-static id cache_get_fold(id dict, id key, uint64_t *hash,
-                         uint64_t *hits, uint64_t *misses) {
+static id cache_get_fold(id dict, id key, uint64_t *hash, uint64_t *hits, uint64_t *misses) {
     id value = send(dict, sel("objectForKey:"), key);
     if (value != nil) {
         (*hits)++;
@@ -317,9 +316,9 @@ static int verify_cache_mixed(void) {
 /* 3. Object graph alloc/release (64 nodes)                                  */
 /* ------------------------------------------------------------------------- */
 
-#define GRAPH_NODE_COUNT 64
+#define GRAPH_NODE_COUNT        64
 #define GRAPH_VERIFY_NODE_COUNT 3
-#define GRAPH_LABEL_TEXT "bench-node-label"
+#define GRAPH_LABEL_TEXT        "bench-node-label"
 
 static int g_graph_ready = 0;
 static Class g_graph_node_class = nil;
@@ -383,10 +382,8 @@ static uint64_t graph_run_once(void) {
     send(head, sel("release"));
     int tracked_after = (send(g_graph_holder, sel("node")) == nil);
 
-    return (count << 32) ^ (label_sum << 8) ^
-           ((uint64_t)(prev_ok != 0) << 2) ^
-           ((uint64_t)(tracked_before != 0) << 1) ^
-           (uint64_t)(tracked_after != 0);
+    return (count << 32) ^ (label_sum << 8) ^ ((uint64_t)(prev_ok != 0) << 2) ^
+           ((uint64_t)(tracked_before != 0) << 1) ^ (uint64_t)(tracked_after != 0);
 }
 
 static void bench_object_graph(uint64_t iterations, uint64_t *sink) {
@@ -428,9 +425,9 @@ static int verify_object_graph(void) {
 /* ------------------------------------------------------------------------- */
 
 #define CONCAT_FRAGMENT_TEXT "0123456789abcdef"
-#define CONCAT_FRAGMENT_LEN 16
-#define CONCAT_REPEAT 64
-#define CONCAT_TOTAL_LEN (CONCAT_FRAGMENT_LEN * CONCAT_REPEAT)
+#define CONCAT_FRAGMENT_LEN  16
+#define CONCAT_REPEAT        64
+#define CONCAT_TOTAL_LEN     (CONCAT_FRAGMENT_LEN * CONCAT_REPEAT)
 
 static int g_concat_ready = 0;
 static id g_concat_fragment = nil;
@@ -471,18 +468,17 @@ static int verify_string_concat(void) {
     ensure_concat_fixtures();
     id out = concat_build();
     id length_obj = send(out, sel("length"));
-    if (length_obj == nil ||
-        unbox_ullong(length_obj) != (unsigned long long)CONCAT_TOTAL_LEN) {
+    if (length_obj == nil || unbox_ullong(length_obj) != (unsigned long long)CONCAT_TOTAL_LEN) {
         ok = 0;
     }
     const char *text = string_cstr(out);
     char expected[CONCAT_TOTAL_LEN];
     for (int i = 0; i < CONCAT_REPEAT; i++) {
-        memcpy(expected + (size_t)i * (size_t)CONCAT_FRAGMENT_LEN,
-               CONCAT_FRAGMENT_TEXT, (size_t)CONCAT_FRAGMENT_LEN);
+        memcpy(expected + (size_t)i * (size_t)CONCAT_FRAGMENT_LEN, CONCAT_FRAGMENT_TEXT,
+               (size_t)CONCAT_FRAGMENT_LEN);
     }
     if (memcmp(text, expected, (size_t)CONCAT_TOTAL_LEN) != 0) ok = 0;
-    if (text[CONCAT_TOTAL_LEN] != '\0') ok = 0;
+    if (text[(size_t)CONCAT_TOTAL_LEN] != '\0') ok = 0;
     send(out, sel("release"));
     send(pool, sel("drain"));
     return ok;
@@ -493,8 +489,7 @@ static int verify_string_concat(void) {
 /* ------------------------------------------------------------------------- */
 
 void oop_bench_register_composite(void) {
-    oop_bench_add(OOP_BENCH_GROUP_COMPOSITE,
-                  "sort 128 Numbers (selection on Array)", 1,
+    oop_bench_add(OOP_BENCH_GROUP_COMPOSITE, "sort 128 Numbers (selection on Array)", 1,
                   bench_sort_numbers, verify_sort_numbers);
     oop_bench_add(OOP_BENCH_GROUP_COMPOSITE, "cache mixed (Dictionary, capacity 64)",
                   CACHE_BATCH_OPS, bench_cache_mixed, verify_cache_mixed);

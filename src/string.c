@@ -60,8 +60,10 @@ const char *string_cstr(id s) {
     return str->bytes;
 }
 
-static id string_init(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id string_init(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     struct oop_string *s = (struct oop_string *)self;
     free(s->bytes);
     s->bytes = malloc(16);
@@ -72,22 +74,26 @@ static id string_init(id self, Method _cmd, const id *args, size_t argc) {
     return self;
 }
 
-static id string_length(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id string_length(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     struct oop_string *s = as_string(self, "length");
     return oop_autorelease_return(box_ullong((unsigned long long)s->length));
 }
 
-static id string_byte_at(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)argc;
+static id string_byte_at(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)argc;
     struct oop_string *s = as_string(self, "byteAt:");
     size_t idx = oop_number_to_index(args[0]);
     if (idx >= s->length) oop_fatal("byteAt: index out of range");
     return oop_autorelease_return(box_int((int)(unsigned char)s->bytes[idx]));
 }
 
-static id string_append_string(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)argc;
+static id string_append_string(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)argc;
     struct oop_string *s = as_string(self, "appendString:");
     id other = args[0];
     if (other == nil || !oop_is_kind_of(other, String)) {
@@ -105,21 +111,24 @@ static id string_append_string(id self, Method _cmd, const id *args, size_t argc
     return nil;
 }
 
-static id string_is_equal(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)argc;
+static id string_is_equal(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)argc;
     struct oop_string *s = as_string(self, "isEqual:");
     id other = args[0];
     if (other == nil || !oop_is_kind_of(other, String)) {
         return oop_autorelease_return(box_bool(false));
     }
     struct oop_string *o = (struct oop_string *)other;
-    int equal = s->length == o->length &&
-                (s->length == 0 || memcmp(s->bytes, o->bytes, s->length) == 0);
+    int equal =
+        s->length == o->length && (s->length == 0 || memcmp(s->bytes, o->bytes, s->length) == 0);
     return oop_autorelease_return(box_bool(equal != 0));
 }
 
-static id string_hash(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id string_hash(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     struct oop_string *s = as_string(self, "hash");
     uint64_t h = 1469598103934665603ULL;
     for (size_t i = 0; i < s->length; i++) {
@@ -129,25 +138,30 @@ static id string_hash(id self, Method _cmd, const id *args, size_t argc) {
     return oop_autorelease_return(box_ullong((unsigned long long)h));
 }
 
-static id string_description(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id string_description(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     return self;
 }
 
-static id string_copy(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id string_copy(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     struct oop_string *s = as_string(self, "copy");
     return string_from_bytes(s->bytes, s->length);
 }
 
-static id string_dealloc(id self, Method _cmd, const id *args, size_t argc) {
-    (void)args; (void)argc;
+static id string_dealloc(id self, Method cmd, const id *args, size_t argc) {
+    (void)args;
+    (void)argc;
     struct oop_string *s = (struct oop_string *)self;
     free(s->bytes);
     s->bytes = NULL;
     s->length = 0;
     s->capacity = 0;
-    return sendSuper(self, _cmd, sel("dealloc"));
+    return sendSuper(self, cmd, sel("dealloc"));
 }
 
 void oop_string_install(void) {

@@ -59,75 +59,75 @@ static void t12_log_dealloc(char who) {
 }
 
 /* Animal: -speak returns a new autoreleased String "...". */
-static id t12_animal_speak(id self, Method _cmd, const id *args, size_t argc) {
+static id t12_animal_speak(id self, Method cmd, const id *args, size_t argc) {
     (void)self;
-    (void)_cmd;
+    (void)cmd;
     (void)args;
     (void)argc;
     return ar_return(string_from_cstr("..."));
 }
 
 /* Animal: +species returns a new autoreleased String "Animal". */
-static id t12_animal_species(id self, Method _cmd, const id *args, size_t argc) {
+static id t12_animal_species(id self, Method cmd, const id *args, size_t argc) {
     (void)self;
-    (void)_cmd;
+    (void)cmd;
     (void)args;
     (void)argc;
     return ar_return(string_from_cstr("Animal"));
 }
 
 /* Animal: -dealloc counts and chains to Object through super. */
-static id t12_animal_dealloc(id self, Method _cmd, const id *args, size_t argc) {
+static id t12_animal_dealloc(id self, Method cmd, const id *args, size_t argc) {
     (void)args;
     (void)argc;
     g_t12_animal_deallocs++;
     t12_log_dealloc('A');
-    return sendSuper(self, _cmd, sel("dealloc"));
+    return sendSuper(self, cmd, sel("dealloc"));
 }
 
 /* Person: -speak calls super, copies its result and appends " I am a person.". */
-static id t12_person_speak(id self, Method _cmd, const id *args, size_t argc) {
+static id t12_person_speak(id self, Method cmd, const id *args, size_t argc) {
     (void)args;
     (void)argc;
-    id base = sendSuper(self, _cmd, sel("speak")); /* +0 "...", owned by the pool */
+    id base = sendSuper(self, cmd, sel("speak"));  /* +0 "...", owned by the pool */
     id out = send(base, sel("copy"));              /* +1 independent copy */
     id tail = string_from_cstr(" I am a person."); /* +1 */
     send(out, sel("appendString:"), tail);
     send(tail, sel("release"));
-    return ar_return(out);                         /* +0 */
+    return ar_return(out); /* +0 */
 }
 
 /* Person: -greet returns a new autoreleased "Hello, <name>!". */
-static id t12_person_greet(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd;
+static id t12_person_greet(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
     (void)args;
     (void)argc;
-    id name = send(self, sel("name"));             /* +0 borrowed from the property slot */
-    id out = string_from_cstr("Hello, ");          /* +1 */
-    id bang = string_from_cstr("!");               /* +1 */
+    id name = send(self, sel("name"));    /* +0 borrowed from the property slot */
+    id out = string_from_cstr("Hello, "); /* +1 */
+    id bang = string_from_cstr("!");      /* +1 */
     send(out, sel("appendString:"), name);
     send(out, sel("appendString:"), bang);
     send(bang, sel("release"));
-    return ar_return(out);                         /* +0 */
+    return ar_return(out); /* +0 */
 }
 
 /* Person: +species calls super (class-method dispatch through the metaclass chain). */
-static id t12_person_species(id self, Method _cmd, const id *args, size_t argc) {
+static id t12_person_species(id self, Method cmd, const id *args, size_t argc) {
     (void)args;
     (void)argc;
-    id base = sendSuper(self, _cmd, sel("species")); /* +0 "Animal" */
-    id out = send(base, sel("copy"));                /* +1 */
+    id base = sendSuper(self, cmd, sel("species")); /* +0 "Animal" */
+    id out = send(base, sel("copy"));               /* +1 */
     append_cstr(out, " (Person)");
-    return ar_return(out);                           /* +0 */
+    return ar_return(out); /* +0 */
 }
 
 /* Person: -dealloc counts, then chains to Animal's dealloc (and then Object's). */
-static id t12_person_dealloc(id self, Method _cmd, const id *args, size_t argc) {
+static id t12_person_dealloc(id self, Method cmd, const id *args, size_t argc) {
     (void)args;
     (void)argc;
     g_t12_person_deallocs++;
     t12_log_dealloc('P');
-    return sendSuper(self, _cmd, sel("dealloc"));
+    return sendSuper(self, cmd, sel("dealloc"));
 }
 
 static void test_t12_person_with_super_weak_and_dealloc_chain(void) {
@@ -163,7 +163,8 @@ static void test_t12_person_with_super_weak_and_dealloc_chain(void) {
     Property age_prop = class_addProperty(g_t12_person, "age", OOP_PROP_COPY);
     TEST_ASSERT_INT_EQ(property_getAttributes(friend_prop), OOP_PROP_WEAK);
     TEST_ASSERT_INT_EQ(property_getAttributes(age_prop), OOP_PROP_COPY);
-    TEST_ASSERT_INT_EQ(method_returnsOwned(property_getSetter(age_prop)), 0); /* copy setter is still +0 */
+    TEST_ASSERT_INT_EQ(method_returnsOwned(property_getSetter(age_prop)),
+                       0); /* copy setter is still +0 */
     TEST_ASSERT_PTR_EQ(class_getProperty(g_t12_person, "age"), age_prop);
     /* Inherited property lookup walks the superclass chain. */
     TEST_ASSERT_PTR_EQ(class_getProperty(g_t12_person, "name"), name_prop);
@@ -237,7 +238,8 @@ static void test_t12_person_with_super_weak_and_dealloc_chain(void) {
     id friend = send(g_t12_person, sel("new"));
     send(p, sel("setFriend:"), friend);
     TEST_ASSERT_PTR_EQ(send(p, sel("friend")), friend);
-    TEST_ASSERT_INT_EQ(unbox_ullong(send(friend, sel("retainCount"))), 1); /* weak slot does not retain */
+    TEST_ASSERT_INT_EQ(unbox_ullong(send(friend, sel("retainCount"))),
+                       1);        /* weak slot does not retain */
     send(friend, sel("release")); /* friend is a Person: its dealloc runs P then A */
     TEST_ASSERT_PTR_EQ(send(p, sel("friend")), nil);
     TEST_ASSERT_INT_EQ(g_t12_person_deallocs, 1);
@@ -281,7 +283,8 @@ static void test_t12_person_with_super_weak_and_dealloc_chain(void) {
 
     /* ---- Class methods: inherited +species, then an override added after finalize ---- */
     TEST_ASSERT(strcmp(string_cstr(send(g_t12_animal, sel("species"))), "Animal") == 0);
-    TEST_ASSERT(strcmp(string_cstr(send(g_t12_person, sel("species"))), "Animal") == 0); /* inherited */
+    TEST_ASSERT(strcmp(string_cstr(send(g_t12_person, sel("species"))), "Animal") ==
+                0); /* inherited */
     class_addClassMethod(g_t12_person, sel("species"), t12_person_species, OOP_OWNERSHIP_AUTO);
     TEST_ASSERT(strcmp(string_cstr(send(g_t12_person, sel("species"))), "Animal (Person)") == 0);
     TEST_ASSERT(strcmp(string_cstr(send(g_t12_animal, sel("species"))), "Animal") == 0);
@@ -332,12 +335,12 @@ static void test_t12_foundation_values_and_containers(void) {
     TEST_ASSERT(unbox_ullong(send(nul, sel("retainCount"))) == UINT64_MAX);
 
     /* ---- Number: boxing / unboxing round trips ---- */
-    id n_int = box_int(42);            /* +1 */
-    id n_double = box_double(42.0);    /* +1 */
-    id n_float = box_float(1.25f);     /* +1 */
-    id n_bool = box_bool(true);        /* +1 */
+    id n_int = box_int(42);             /* +1 */
+    id n_double = box_double(42.0);     /* +1 */
+    id n_float = box_float(1.25f);      /* +1 */
+    id n_bool = box_bool(true);         /* +1 */
     id n_ll = box_llong(-9000000000LL); /* +1 */
-    id n_ull = box_ullong(ULLONG_MAX); /* +1 */
+    id n_ull = box_ullong(ULLONG_MAX);  /* +1 */
     TEST_ASSERT_INT_EQ(unbox_int(n_int), 42);
     TEST_ASSERT(unbox_double(n_double) == 42.0);
     TEST_ASSERT(unbox_double(n_int) == 42.0);
@@ -351,7 +354,8 @@ static void test_t12_foundation_values_and_containers(void) {
     /* ---- Number: isEqual: is mathematical; hash agrees across kinds ---- */
     TEST_ASSERT(unbox_bool(send(n_int, sel("isEqual:"), n_double)));
     TEST_ASSERT(unbox_bool(send(n_double, sel("isEqual:"), n_int)));
-    TEST_ASSERT(unbox_ullong(send(n_int, sel("hash"))) == unbox_ullong(send(n_double, sel("hash"))));
+    TEST_ASSERT(unbox_ullong(send(n_int, sel("hash"))) ==
+                unbox_ullong(send(n_double, sel("hash"))));
     TEST_ASSERT(!unbox_bool(send(n_int, sel("isEqual:"), n_float)));
     TEST_ASSERT(!unbox_bool(send(n_int, sel("isEqual:"), nil)));
     id non_number = string_from_cstr("42"); /* +1 */
@@ -376,7 +380,7 @@ static void test_t12_foundation_values_and_containers(void) {
     TEST_ASSERT_INT_EQ(unbox_ullong(send(arr, sel("count"))), 0);
     id arr_str = string_from_cstr("alpha"); /* +1 */
     id arr_num = box_int(7);                /* +1 */
-    send(arr, sel("addObject:"), arr_str); /* Array retains its own references */
+    send(arr, sel("addObject:"), arr_str);  /* Array retains its own references */
     send(arr, sel("addObject:"), arr_num);
     send(arr, sel("addObject:"), nul);
     send(arr_str, sel("release"));
@@ -405,19 +409,19 @@ static void test_t12_foundation_values_and_containers(void) {
     /* ---- Dictionary: String keys are copied on insert; Null is a boxed nil value ---- */
     id dict = send(Dictionary, sel("new")); /* +1 */
     TEST_ASSERT_INT_EQ(unbox_ullong(send(dict, sel("count"))), 0);
-    id key = string_from_cstr("name");   /* +1, caller-owned mutable key */
-    id val = string_from_cstr("Alice");  /* +1 */
+    id key = string_from_cstr("name");              /* +1, caller-owned mutable key */
+    id val = string_from_cstr("Alice");             /* +1 */
     send(dict, sel("setObject:forKey:"), val, key); /* dictionary stores its own copy of key */
-    append_cstr(key, " (mutated)");                 /* mutating the original must not affect lookup */
-    id key_empty = string_from_cstr("empty");       /* +1 */
+    append_cstr(key, " (mutated)");           /* mutating the original must not affect lookup */
+    id key_empty = string_from_cstr("empty"); /* +1 */
     send(dict, sel("setObject:forKey:"), nul, key_empty); /* Null as boxed nil value */
     TEST_ASSERT_INT_EQ(unbox_ullong(send(dict, sel("count"))), 2);
 
     id lookup_name = string_from_cstr("name"); /* +1 */
     id got_name = send(dict, sel("objectForKey:"), lookup_name);
-    TEST_ASSERT_PTR_EQ(got_name, val); /* borrowed value */
+    TEST_ASSERT_PTR_EQ(got_name, val);                              /* borrowed value */
     TEST_ASSERT_PTR_EQ(send(dict, sel("objectForKey:"), key), nil); /* mutated key is not found */
-    id lookup_empty = string_from_cstr("empty"); /* +1 */
+    id lookup_empty = string_from_cstr("empty");                    /* +1 */
     TEST_ASSERT_PTR_EQ(send(dict, sel("objectForKey:"), lookup_empty), nul);
     TEST_ASSERT_PTR_EQ(send(dict, sel("objectForKey:"), lookup_name), val); /* still reachable */
 
@@ -440,7 +444,8 @@ static void test_t12_foundation_values_and_containers(void) {
     TEST_ASSERT(dict_copy != dict);
     TEST_ASSERT_INT_EQ(unbox_ullong(send(dict_copy, sel("count"))), 2);
     TEST_ASSERT(unbox_bool(send(dict_copy, sel("isEqual:"), dict)));
-    TEST_ASSERT(unbox_ullong(send(dict_copy, sel("hash"))) == unbox_ullong(send(dict, sel("hash"))));
+    TEST_ASSERT(unbox_ullong(send(dict_copy, sel("hash"))) ==
+                unbox_ullong(send(dict, sel("hash"))));
     TEST_ASSERT_PTR_EQ(send(dict_copy, sel("objectForKey:"), lookup_name), val);
     send(dict_copy, sel("release"));
 
@@ -487,17 +492,18 @@ static id t12_tracker_new(int tag) {
     return obj;
 }
 
-static id t12_tracker_dealloc(id self, Method _cmd, const id *args, size_t argc) {
+static id t12_tracker_dealloc(id self, Method cmd, const id *args, size_t argc) {
     (void)args;
     (void)argc;
     g_t12_tracker_deallocs++;
-    t12_record_dealloc(unbox_int(send(self, sel("tag")))); /* read the tag before super clears slots */
+    t12_record_dealloc(
+        unbox_int(send(self, sel("tag")))); /* read the tag before super clears slots */
     if (g_t12_tracker_spawn > 0) {
         g_t12_tracker_spawn--;
-        id spawned = t12_tracker_new(99); /* +1 */
+        id spawned = t12_tracker_new(99);  /* +1 */
         send(spawned, sel("autorelease")); /* pool is already popped -> lands in the outer pool */
     }
-    return sendSuper(self, _cmd, sel("dealloc"));
+    return sendSuper(self, cmd, sel("dealloc"));
 }
 
 static void test_t12_dealloc_chain_and_nested_pools(void) {
@@ -524,9 +530,11 @@ static void test_t12_dealloc_chain_and_nested_pools(void) {
     TEST_ASSERT_INT_EQ(g_t12_tracker_deallocs, 2);
     TEST_ASSERT_INT_EQ(g_t12_dealloc_tag_count, 2);
     TEST_ASSERT_INT_EQ(g_t12_dealloc_tags[0], 1); /* parent's dealloc body first */
-    TEST_ASSERT_INT_EQ(g_t12_dealloc_tags[1], 2); /* then the strong child, released by Object's dealloc */
+    TEST_ASSERT_INT_EQ(g_t12_dealloc_tags[1],
+                       2); /* then the strong child, released by Object's dealloc */
 
-    /* An inner pool releases its autoreleased objects in insertion order; the outer pool stays alive. */
+    /* An inner pool releases its autoreleased objects in insertion order; the outer pool stays
+     * alive. */
     g_t12_tracker_deallocs = 0;
     g_t12_dealloc_tag_count = 0;
     id inner = make_pool();
@@ -534,7 +542,8 @@ static void test_t12_dealloc_chain_and_nested_pools(void) {
     id t2 = t12_tracker_new(11);
     send(t1, sel("autorelease"));
     send(t2, sel("autorelease"));
-    TEST_ASSERT_INT_EQ(unbox_ullong(send(t1, sel("retainCount"))), 1); /* autorelease keeps the count */
+    TEST_ASSERT_INT_EQ(unbox_ullong(send(t1, sel("retainCount"))),
+                       1); /* autorelease keeps the count */
     TEST_ASSERT_INT_EQ(g_t12_tracker_deallocs, 0);
     send(inner, sel("drain"));
     TEST_ASSERT_INT_EQ(g_t12_tracker_deallocs, 2);
@@ -542,7 +551,8 @@ static void test_t12_dealloc_chain_and_nested_pools(void) {
     TEST_ASSERT_INT_EQ(g_t12_dealloc_tags[0], 10);
     TEST_ASSERT_INT_EQ(g_t12_dealloc_tags[1], 11);
 
-    /* An object autoreleased from inside -dealloc goes to the outer pool: the inner pool is already popped. */
+    /* An object autoreleased from inside -dealloc goes to the outer pool: the inner pool is already
+     * popped. */
     g_t12_tracker_deallocs = 0;
     g_t12_dealloc_tag_count = 0;
     g_t12_tracker_spawn = 1;
@@ -550,7 +560,8 @@ static void test_t12_dealloc_chain_and_nested_pools(void) {
     id t3 = t12_tracker_new(20);
     send(t3, sel("autorelease"));
     send(inner, sel("drain"));
-    TEST_ASSERT_INT_EQ(g_t12_tracker_deallocs, 1); /* only t3; the spawned tracker waits in the outer pool */
+    TEST_ASSERT_INT_EQ(g_t12_tracker_deallocs,
+                       1); /* only t3; the spawned tracker waits in the outer pool */
     TEST_ASSERT_INT_EQ(g_t12_dealloc_tag_count, 1);
     TEST_ASSERT_INT_EQ(g_t12_dealloc_tags[0], 20);
     send(outer, sel("drain"));
@@ -562,6 +573,7 @@ static void test_t12_dealloc_chain_and_nested_pools(void) {
 void oop_register_integration_tests(void) {
     oop_test_add("t12_person_with_super_weak_and_dealloc_chain",
                  test_t12_person_with_super_weak_and_dealloc_chain, 0);
-    oop_test_add("t12_foundation_values_and_containers", test_t12_foundation_values_and_containers, 0);
+    oop_test_add("t12_foundation_values_and_containers", test_t12_foundation_values_and_containers,
+                 0);
     oop_test_add("t12_dealloc_chain_and_nested_pools", test_t12_dealloc_chain_and_nested_pools, 0);
 }

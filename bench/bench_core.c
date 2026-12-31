@@ -102,15 +102,13 @@ static int verify_null_object(void) {
 }
 
 void oop_bench_register_core(void) {
-    oop_bench_add(OOP_BENCH_GROUP_CORE, "box_int + unbox_int + release", 1,
-                  bench_box_int, verify_box_int);
-    oop_bench_add(OOP_BENCH_GROUP_CORE, "box_double + unbox_double + release", 1,
-                  bench_box_double, verify_box_double);
-    oop_bench_add(OOP_BENCH_GROUP_CORE, "box_ptr + unbox_ptr + release", 1,
-                  bench_box_ptr, verify_box_ptr);
-    oop_bench_add(OOP_BENCH_GROUP_CORE,
-                  "string_from_cstr + string_cstr + release", 1,
+    oop_bench_add(OOP_BENCH_GROUP_CORE, "box_int + unbox_int + release", 1, bench_box_int,
+                  verify_box_int);
+    oop_bench_add(OOP_BENCH_GROUP_CORE, "box_double + unbox_double + release", 1, bench_box_double,
+                  verify_box_double);
+    oop_bench_add(OOP_BENCH_GROUP_CORE, "box_ptr + unbox_ptr + release", 1, bench_box_ptr,
+                  verify_box_ptr);
+    oop_bench_add(OOP_BENCH_GROUP_CORE, "string_from_cstr + string_cstr + release", 1,
                   bench_string_from_cstr, verify_string_from_cstr);
-    oop_bench_add(OOP_BENCH_GROUP_CORE, "null_object", 1, bench_null_object,
-                  verify_null_object);
+    oop_bench_add(OOP_BENCH_GROUP_CORE, "null_object", 1, bench_null_object, verify_null_object);
 }

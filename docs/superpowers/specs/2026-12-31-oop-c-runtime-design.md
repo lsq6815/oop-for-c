@@ -50,7 +50,7 @@
 - 编译器/构建：GCC 15.2（本机），CMake；本仓库自己的代码以 `-Wall -Wextra -Wpedantic -Werror` 编译通过。禁用 GNU 扩展（`CMAKE_C_EXTENSIONS OFF`，GCC 用 `-std=c11` 而不是 `gnu11`）。
 - 单线程：引用计数为普通整数，无锁、无原子操作。
 - 失败即终止：所有违反契约的运行时用法打印诊断到 `stderr` 后 `abort()`；不返回错误码。
-- 方法签名的 C 实现统一为 `id (*)(id self, Method _cmd, const id *argv, size_t argc)`。
+- 方法签名的 C 实现统一为 `id (*)(id self, Method cmd, const id *argv, size_t argc)`。
 - 所有 C 层的“对象句柄类型”（`id`、`Class`、`SEL`、`Method`、`Property` 以及用户手里的对象变量）都是同一个指针类型 `id` 的别名，可直接作为 `send` 的可变参数传递。
 
 ## 4. 架构决策一览
@@ -100,7 +100,7 @@ typedef id Class;
 typedef id SEL;
 typedef id Method;
 typedef id Property;
-typedef id (*IMP)(id self, Method _cmd, const id *args, size_t argc);
+typedef id (*IMP)(id self, Method cmd, const id *args, size_t argc);
 
 #define nil ((id)0)
 ```
@@ -210,10 +210,10 @@ extern Class Object, ObjectMeta, Value, Number, Pointer, Null, String, Array,
 - `IMP` 统一签名：
 
 ```c
-typedef id (*IMP)(id self, Method _cmd, const id *args, size_t argc);
+typedef id (*IMP)(id self, Method cmd, const id *args, size_t argc);
 ```
 
-- 每个方法体都从 `args[0..argc-1]` 取对象参数，总是返回一个 `id`；原本是 `void` 的方法返回 `nil`。`argc` 恒等于 `_cmd` 所指向 Method 的选择器 `arity`；`_cmd` 是**本次查找实际找到的 Method 对象**（含其 `owner`、`property` 和 `returns_owned`）。
+- 每个方法体都从 `args[0..argc-1]` 取对象参数，总是返回一个 `id`；原本是 `void` 的方法返回 `nil`。`argc` 恒等于 `cmd` 所指向 Method 的选择器 `arity`；`cmd` 是**本次查找实际找到的 Method 对象**（含其 `owner`、`property` 和 `returns_owned`）。
 - `owner` 是方法被安装到的那个类对象（可以是元类）；`super` 派发以 `owner` 的父类为起点。
 - `returns_owned`：`OOP_OWNERSHIP_AUTO = -1` 时按选择器家族推导（见 6.7），否则使用显式传入的 `0`/`1`；非法值终止。`method_returnsOwned()` 返回最终标志。
 - 同一个 C 函数（IMP）可以注册到多个类/多个选择器上；每次注册都会创建各自的 Method 对象。`class_replaceMethod` 也创建新的 Method 对象；旧对象永生但不再在方法表中，不会被释放。
@@ -240,7 +240,7 @@ enum {
   - 自动生成 getter/setter 两个 Method：`IMP` 分别是内核的两个通用访问器 `property_get_imp` / `property_set_imp`，`owner = cls`，`property = 新 Property`，`returns_owned` 显式设为 0（不受 `copy` 等属性名影响）。
   - 把这两个 Method 视为普通方法加入 `cls` 的方法表；若 `cls` 自身方法表中已存在同名选择器（用户先加了同名方法），终止。
   - 返回新 Property（永生、+0）。
-- 访问器语义（`_cmd->property` 提供 `offset` 与 `attrs`）：
+- 访问器语义（`cmd->property` 提供 `offset` 与 `attrs`）：
   - **getter**：`argc` 必须为 0；strong/copy/assign 读取槽里的 `id` 返回（借出，+0）；weak 通过弱槽读取当前目标（可能为 nil）。
   - **setter**：`argc` 为 1，`new = args[0]`（允许 nil）；返回 `nil`。设旧值为 `old`（weak 用弱槽当前目标）：
     - `new == old`：完全不动，直接返回 nil。
@@ -303,7 +303,7 @@ Method property_getSetter(Property p);
 
 /* 派发 */
 id send(id receiver, SEL name, ...);
-id sendSuper(id receiver, Method _cmd, SEL name, ...);
+id sendSuper(id receiver, Method cmd, SEL name, ...);
 ```
 
 - `class_addMethod` / `class_replaceMethod` 的 `cls` 可以是普通类，也可以是元类对象；`class_addClassMethod(cls, ...)` 等价于把方法加到 `cls->isa`（元类）上。
@@ -327,7 +327,7 @@ id sendSuper(id receiver, Method _cmd, SEL name, ...);
 #### 6.4.3 用户建类示例（目标手感）
 
 ```c
-static id Person_greet(id self, Method _cmd, const id *args, size_t argc) {
+static id Person_greet(id self, Method cmd, const id *args, size_t argc) {
     id name = send(self, sel("name"));       /* getter 也是 Method，走 send；借出 */
     id prefix = string_from_cstr("Hello, "); /* +1，归本方法所有 */
     id bang = string_from_cstr("!");         /* +1 */
@@ -386,17 +386,17 @@ id send(id receiver, SEL name, ...);
 #### 6.5.2 `sendSuper`
 
 ```c
-id sendSuper(id receiver, Method _cmd, SEL name, ...);
+id sendSuper(id receiver, Method cmd, SEL name, ...);
 ```
 
-- 用途：在方法实现内调用父类实现。`_cmd` 传入当前方法的第二个参数（当前实际执行的 Method 对象）。
-- 规则：`receiver == nil` 返回 nil；`_cmd` 为 nil 或不是 Method 对象 → 终止。起点类 = `class_getSuperclass(method_getOwner(_cmd))`；从起点类沿 `superclass` 链查找 `name`。起点为 nil 或查不到 → 终止（“no super implementation”）。
-- 参数读取方式同 `send`（`argc` 由 `name` 的冒号数决定）。找到的新 Method 作为被调 IMP 的 `_cmd` 传入，这样连续 `super` 调用能继续向更上层走。
-- 类方法里的 `super` 同理：类方法的 `_cmd->owner` 是元类，其 `superclass` 是父元类；根元类的父类是 `Object`，所以最终可以落到根类的实例方法（与普通类方法查找一致）。
+- 用途：在方法实现内调用父类实现。`cmd` 传入当前方法的第二个参数（当前实际执行的 Method 对象）。
+- 规则：`receiver == nil` 返回 nil；`cmd` 为 nil 或不是 Method 对象 → 终止。起点类 = `class_getSuperclass(method_getOwner(cmd))`；从起点类沿 `superclass` 链查找 `name`。起点为 nil 或查不到 → 终止（“no super implementation”）。
+- 参数读取方式同 `send`（`argc` 由 `name` 的冒号数决定）。找到的新 Method 作为被调 IMP 的 `cmd` 传入，这样连续 `super` 调用能继续向更上层走。
+- 类方法里的 `super` 同理：类方法的 `cmd->owner` 是元类，其 `superclass` 是父元类；根元类的父类是 `Object`，所以最终可以落到根类的实例方法（与普通类方法查找一致）。
 
 #### 6.5.3 方法调用约定
 
-- `IMP` 总是收到 `argc == sel_getArity(_cmd->name)`；方法体必须自己确认参数语义（例如基类方法检查参数类型，不匹配就终止）。
+- `IMP` 总是收到 `argc == sel_getArity(cmd->name)`；方法体必须自己确认参数语义（例如基类方法检查参数类型，不匹配就终止）。
 - 方法总是返回对象；无返回值语义的方法返回 `nil`；`init` 返回 `self`（或失败时 nil）；`release` 返回 nil；`retain`、`autorelease` 返回 self。
 - `init` 若返回 nil 或另一个对象，按 ObjC 惯例由 `init` 自己负责释放/接管 `self` 的所有权；基类 `init` 只返回 self，不做额外处理。
 
@@ -419,7 +419,7 @@ id sendSuper(id receiver, Method _cmd, SEL name, ...);
 
 1. 把 `refcount` 置为 0。
 2. **清零所有指向自己的 weak 引用**：遍历 `self->weak_targets` 双向链表，对每个链接节点 `link`：`link->target = nil; link->prev = link->next = NULL;`；然后 `self->weak_targets = NULL`。链接节点本身不在这里释放——它由持有 weak 槽的对象（holder）拥有，holder 以后清理该槽时发现 `target == nil` 就只释放节点。
-3. 通过普通派发调用 `dealloc`（查找并调用 `self` 的类链上找到的 `-dealloc`，第二个参数传找到的 Method 对象）。通常这是用户重写的 `dealloc`；它必须最终调用 `sendSuper(self, _cmd, sel("dealloc"), ...)`，沿父类链落到根类 Object 的 `-dealloc`。
+3. 通过普通派发调用 `dealloc`（查找并调用 `self` 的类链上找到的 `-dealloc`，第二个参数传找到的 Method 对象）。通常这是用户重写的 `dealloc`；它必须最终调用 `sendSuper(self, cmd, sel("dealloc"), ...)`，沿父类链落到根类 Object 的 `-dealloc`。
 4. 根类 Object 的 `-dealloc`：
    - 若 `self` 是永生对象：终止（保护）。
    - 沿 `object_getClass(self)` 到 `Object` 的类链，遍历每个类的所有 Property：

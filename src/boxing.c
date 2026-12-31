@@ -142,20 +142,28 @@ static unsigned long long to_unsigned(struct oop_number *n, unsigned long long t
 
 static double to_double(struct oop_number *n) {
     switch (n->kind) {
-    case OOP_NUMBER_SIGNED: return (double)n->value.s;
-    case OOP_NUMBER_UNSIGNED: return (double)n->value.u;
-    case OOP_NUMBER_DOUBLE: return n->value.d;
-    default: return 0.0;
+    case OOP_NUMBER_SIGNED:
+        return (double)n->value.s;
+    case OOP_NUMBER_UNSIGNED:
+        return (double)n->value.u;
+    case OOP_NUMBER_DOUBLE:
+        return n->value.d;
+    default:
+        return 0.0;
     }
 }
 
 bool unbox_bool(id n) {
     struct oop_number *num = expect_number(n);
     switch (num->kind) {
-    case OOP_NUMBER_SIGNED: return num->value.s != 0;
-    case OOP_NUMBER_UNSIGNED: return num->value.u != 0;
-    case OOP_NUMBER_DOUBLE: return num->value.d != 0.0;
-    default: return false;
+    case OOP_NUMBER_SIGNED:
+        return num->value.s != 0;
+    case OOP_NUMBER_UNSIGNED:
+        return num->value.u != 0;
+    case OOP_NUMBER_DOUBLE:
+        return num->value.d != 0.0;
+    default:
+        return false;
     }
 }
 
@@ -164,7 +172,8 @@ short unbox_short(id n) {
 }
 
 unsigned short unbox_ushort(id n) {
-    return (unsigned short)to_unsigned(expect_number(n), USHRT_MAX, (int)(sizeof(unsigned short) * 8));
+    return (unsigned short)to_unsigned(expect_number(n), USHRT_MAX,
+                                       (int)(sizeof(unsigned short) * 8));
 }
 
 int unbox_int(id n) {
@@ -180,7 +189,8 @@ long unbox_long(id n) {
 }
 
 unsigned long unbox_ulong(id n) {
-    return (unsigned long)to_unsigned(expect_number(n), ULONG_MAX, (int)(sizeof(unsigned long) * 8));
+    return (unsigned long)to_unsigned(expect_number(n), ULONG_MAX,
+                                      (int)(sizeof(unsigned long) * 8));
 }
 
 long long unbox_llong(id n) {

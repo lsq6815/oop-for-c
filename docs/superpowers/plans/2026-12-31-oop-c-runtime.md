@@ -15,7 +15,7 @@
 - 只使用标准 C11 与标准库；GCC 编译选项 `-std=c11 -Wall -Wextra -Wpedantic -Werror`，`CMAKE_C_EXTENSIONS OFF`；不用 GNU 扩展、不用平台 API、不引入第三方库；`##__VA_ARGS__` 第一版不使用。
 - 单线程；引用计数为普通 `size_t`；无锁、无原子操作。
 - 所有违反契约的运行时用法通过 `oop_fatal` 打印 `oop: <消息>\n` 到 `stderr` 后 `abort()`；不返回错误码。
-- 方法 C 实现统一为 `typedef id (*IMP)(id self, Method _cmd, const id *args, size_t argc);`；无返回值语义的方法返回 `nil`；参数个数恒等于 `_cmd` 选择器的冒号数；未使用的参数用 `(void)param;` 消警告。
+- 方法 C 实现统一为 `typedef id (*IMP)(id self, Method cmd, const id *args, size_t argc);`；无返回值语义的方法返回 `nil`；参数个数恒等于 `cmd` 选择器的冒号数；未使用的参数用 `(void)param;` 消警告。
 - 所有对象句柄类型（`id`、`Class`、`SEL`、`Method`、`Property` 及各对象变量）都是 `id` 的 typedef 别名；`nil` 是 `((id)0)`。
 - 测试：每个用例函数自己创建并 `drain` 所需顶层 `AutoreleasePool`（除非专门测试无池行为）；类名全局唯一、永生，用例名互不重复；测试不得依赖进程退出回收资源。
 - 仓库目前不是 git 仓库：本计划不包含 git commit 步骤。每个任务以“构建 + 全部测试通过”为完成点；如执行前初始化 git，可在每个任务末尾作为一个提交。
@@ -30,7 +30,7 @@
 以下是最容易出错、但设计文档未用专门测试点名的五类情形；每一条都在对应任务的测试里有断言：
 
 1. **同一个对象重复写入**：strong/copy setter 把属性再次设为当前值、Array 用当前元素替换该位置、Dictionary 用同一个值对象覆盖同一个键——都必须先取得新所有权（retain 或跳过同指针）再释放旧所有权，不能出现“释放后 retain 同一对象”。（Task 8 / 10 / 11 的测试）
-2. **三层以上的 `super` 链**：C 的方法调父类 B，B 的方法再调父类 A；每一层都必须用“本次实际找到的 Method”作为 `_cmd`，`sendSuper` 的起点必须是该 Method 所属类的父类，否则会自递归或跳过一层。类方法 `super` 还要携带参数。（Task 2 的测试）
+2. **三层以上的 `super` 链**：C 的方法调父类 B，B 的方法再调父类 A；每一层都必须用“本次实际找到的 Method”作为 `cmd`，`sendSuper` 的起点必须是该 Method 所属类的父类，否则会自递归或跳过一层。类方法 `super` 还要携带参数。（Task 2 的测试）
 3. **String 自己追加自己且触发扩容**：`appendString:` 的参数与接收者是同一个 String，扩容后旧指针失效，必须用新缓冲区和原长度正确复制，结果应为内容翻倍。（Task 6 的测试）
 4. **池 drain 期间的重入**：drain 先把池弹栈再逐个 release；被释放对象的 `dealloc` 里 `autorelease` 的新对象必须落进外层池，而不是已弹出的内层池。（Task 3 的测试）
 5. **Dictionary 删除后再插入与扩容**：删除留下墓碑或回移后，后续 `objectForKey:`/`setObject:forKey:` 的探测链不能断；大量插入、删除、重新插入、再查询都要正确。（Task 11 的增长测试）
@@ -233,7 +233,7 @@ Expected: 6 个用例全部 PASS（包括两个子进程中止用例）。
 
 **Interfaces:**
 - Consumes: Task 1 的类/元类/选择器。
-- Produces（公开）：`Method class_getMethod(Class, SEL)`、`IMP class_getMethodImplementation(Class, SEL)`、`void class_addMethod(Class, SEL, IMP, int returns_owned)`、`void class_addClassMethod(Class, SEL, IMP, int returns_owned)`、`void class_replaceMethod(Class, SEL, IMP, int returns_owned)`、`SEL method_getName(Method)`、`IMP method_getImplementation(Method)`、`Class method_getOwner(Method)`、`int method_returnsOwned(Method)`、`id send(id receiver, SEL name, ...)`、`id sendSuper(id receiver, Method _cmd, SEL name, ...)`。
+- Produces（公开）：`Method class_getMethod(Class, SEL)`、`IMP class_getMethodImplementation(Class, SEL)`、`void class_addMethod(Class, SEL, IMP, int returns_owned)`、`void class_addClassMethod(Class, SEL, IMP, int returns_owned)`、`void class_replaceMethod(Class, SEL, IMP, int returns_owned)`、`SEL method_getName(Method)`、`IMP method_getImplementation(Method)`、`Class method_getOwner(Method)`、`int method_returnsOwned(Method)`、`id send(id receiver, SEL name, ...)`、`id sendSuper(id receiver, Method cmd, SEL name, ...)`。
 - Produces（内部）：`Method oop_lookup_method(Class start, SEL name)`（沿 `superclass` 链线性查自身方法表；未找到返回 nil）。
 
 - [ ] **Step 1: 写失败测试 `tests/test_dispatch.c`**
@@ -244,43 +244,43 @@ Expected: 6 个用例全部 PASS（包括两个子进程中止用例）。
 
 static Class g_d2_base, g_d2_mid, g_d2_leaf;
 
-static id ret_self(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc; return self;
+static id ret_self(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd; (void)args; (void)argc; return self;
 }
-static id ret_first(id self, Method _cmd, const id *args, size_t argc) {
-    (void)self; (void)_cmd; (void)argc; return args[0];
+static id ret_first(id self, Method cmd, const id *args, size_t argc) {
+    (void)self; (void)cmd; (void)argc; return args[0];
 }
-static id pick_second(id self, Method _cmd, const id *args, size_t argc) {
+static id pick_second(id self, Method cmd, const id *args, size_t argc) {
     (void)self;
     TEST_ASSERT_INT_EQ(argc, 2);
-    TEST_ASSERT_PTR_EQ(method_getName(_cmd), sel("pick:second:"));
+    TEST_ASSERT_PTR_EQ(method_getName(cmd), sel("pick:second:"));
     return args[1];
 }
-static id base_level(id self, Method _cmd, const id *args, size_t argc) {
+static id base_level(id self, Method cmd, const id *args, size_t argc) {
     (void)self; (void)args; (void)argc;
-    TEST_ASSERT_PTR_EQ(method_getOwner(_cmd), class_getMetaclass(g_d2_base));
+    TEST_ASSERT_PTR_EQ(method_getOwner(cmd), class_getMetaclass(g_d2_base));
     return g_d2_base;
 }
-static id mid_level(id self, Method _cmd, const id *args, size_t argc) {
+static id mid_level(id self, Method cmd, const id *args, size_t argc) {
     (void)args; (void)argc;
-    TEST_ASSERT_PTR_EQ(method_getOwner(_cmd), class_getMetaclass(g_d2_mid));
-    return sendSuper(self, _cmd, sel("level"));
+    TEST_ASSERT_PTR_EQ(method_getOwner(cmd), class_getMetaclass(g_d2_mid));
+    return sendSuper(self, cmd, sel("level"));
 }
-static id leaf_level(id self, Method _cmd, const id *args, size_t argc) {
+static id leaf_level(id self, Method cmd, const id *args, size_t argc) {
     (void)args; (void)argc;
-    TEST_ASSERT_PTR_EQ(method_getOwner(_cmd), class_getMetaclass(g_d2_leaf));
-    return sendSuper(self, _cmd, sel("level"));
+    TEST_ASSERT_PTR_EQ(method_getOwner(cmd), class_getMetaclass(g_d2_leaf));
+    return sendSuper(self, cmd, sel("level"));
 }
-static id leaf_pick_super(id self, Method _cmd, const id *args, size_t argc) {
+static id leaf_pick_super(id self, Method cmd, const id *args, size_t argc) {
     TEST_ASSERT_INT_EQ(argc, 2);
-    return sendSuper(self, _cmd, sel("pick:second:"), args[0], args[1]);
+    return sendSuper(self, cmd, sel("pick:second:"), args[0], args[1]);
 }
-static id no_super_impl(id self, Method _cmd, const id *args, size_t argc) {
+static id no_super_impl(id self, Method cmd, const id *args, size_t argc) {
     (void)args; (void)argc;
-    return sendSuper(self, _cmd, sel("nope"));
+    return sendSuper(self, cmd, sel("nope"));
 }
-static id sum17(id self, Method _cmd, const id *args, size_t argc) {
-    (void)self; (void)_cmd;
+static id sum17(id self, Method cmd, const id *args, size_t argc) {
+    (void)self; (void)cmd;
     TEST_ASSERT_INT_EQ(argc, 17);
     return args[16];
 }
@@ -378,7 +378,7 @@ Run: `cmake --build build` → 链接失败（`send` 等未定义）；`tests/te
 `send.c`：
 - `oop_lookup_method` 按接口实现。
 - `send`：`receiver == nil` 立即返回 nil；`name == nil` 终止；`oop_ensure_init`；`argc = sel_getArity(name)`；`va_start` 读 `argc` 个 `id` 到栈数组（>16 用 `malloc`，调用后释放）；从 `object_getClass(receiver)` 查 `name`；未找到打印 `unrecognized selector "<sel>" sent to instance of class "<class name>"` 后 `abort()`；调用 `m->imp(receiver, m, argv, argc)`。
-- `sendSuper`：`receiver == nil` 返回 nil；`_cmd` 必须是 Method、`name` 非 nil；起点 `class_getSuperclass(method_getOwner(_cmd))`；从起点 `oop_lookup_method`，找不到（含起点 nil）打印诊断并 `abort()`；参数读取、调用同 `send`，找到的 Method 作为新 `_cmd`。
+- `sendSuper`：`receiver == nil` 返回 nil；`cmd` 必须是 Method、`name` 非 nil；起点 `class_getSuperclass(method_getOwner(cmd))`；从起点 `oop_lookup_method`，找不到（含起点 nil）打印诊断并 `abort()`；参数读取、调用同 `send`，找到的 Method 作为新 `cmd`。
 
 - [ ] **Step 4: 运行测试确认通过**
 
@@ -413,25 +413,25 @@ static int g_mrc_log_len;
 static Class g_mrc_y_class;
 
 static void log_dealloc(char c) { if (g_mrc_log_len < 31) { g_mrc_log[g_mrc_log_len++] = c; g_mrc_log[g_mrc_log_len] = '\0'; } }
-static id counted_dealloc(id self, Method _cmd, const id *args, size_t argc) {
+static id counted_dealloc(id self, Method cmd, const id *args, size_t argc) {
     (void)args; (void)argc; g_mrc_deallocs++;
-    return sendSuper(self, _cmd, sel("dealloc"));
+    return sendSuper(self, cmd, sel("dealloc"));
 }
-static id log1_dealloc(id self, Method _cmd, const id *args, size_t argc) { (void)args; (void)argc; log_dealloc('1'); return sendSuper(self, _cmd, sel("dealloc")); }
-static id log2_dealloc(id self, Method _cmd, const id *args, size_t argc) { (void)args; (void)argc; log_dealloc('2'); return sendSuper(self, _cmd, sel("dealloc")); }
-static id log3_dealloc(id self, Method _cmd, const id *args, size_t argc) { (void)args; (void)argc; log_dealloc('3'); return sendSuper(self, _cmd, sel("dealloc")); }
-static id logy_dealloc(id self, Method _cmd, const id *args, size_t argc) {
+static id log1_dealloc(id self, Method cmd, const id *args, size_t argc) { (void)args; (void)argc; log_dealloc('1'); return sendSuper(self, cmd, sel("dealloc")); }
+static id log2_dealloc(id self, Method cmd, const id *args, size_t argc) { (void)args; (void)argc; log_dealloc('2'); return sendSuper(self, cmd, sel("dealloc")); }
+static id log3_dealloc(id self, Method cmd, const id *args, size_t argc) { (void)args; (void)argc; log_dealloc('3'); return sendSuper(self, cmd, sel("dealloc")); }
+static id logy_dealloc(id self, Method cmd, const id *args, size_t argc) {
     (void)args; (void)argc; log_dealloc('y'); g_mrc_y_deallocs++;
-    return sendSuper(self, _cmd, sel("dealloc"));
+    return sendSuper(self, cmd, sel("dealloc"));
 }
-static id logx_dealloc(id self, Method _cmd, const id *args, size_t argc) {
+static id logx_dealloc(id self, Method cmd, const id *args, size_t argc) {
     (void)args; (void)argc; log_dealloc('x');
     id y = send(g_mrc_y_class, sel("new"));
     send(y, sel("autorelease"));             /* inner pool is already popped: y must go to outer pool */
-    return sendSuper(self, _cmd, sel("dealloc"));
+    return sendSuper(self, cmd, sel("dealloc"));
 }
-static id mrc_live_v1(id self, Method _cmd, const id *args, size_t argc) { (void)_cmd; (void)args; (void)argc; return self; }
-static id mrc_live_v2(id self, Method _cmd, const id *args, size_t argc) { (void)self; (void)_cmd; (void)argc; return args[0]; }
+static id mrc_live_v1(id self, Method cmd, const id *args, size_t argc) { (void)cmd; (void)args; (void)argc; return self; }
+static id mrc_live_v2(id self, Method cmd, const id *args, size_t argc) { (void)self; (void)cmd; (void)argc; return args[0]; }
 
 static void test_alloc_init_class_and_superclass(void) {
     oop_runtime_init();
@@ -564,7 +564,7 @@ Expected: 编译链接通过，但运行测试时因 Object 方法尚未安装�
 
 - 全局 `static struct oop_autorelease_pool *g_pool_top;`；`oop_autorelease_add`：nil 或永生直接返回；`oop_is_kind_of(obj, AutoreleasePool)` → `oop_fatal`；`g_pool_top == NULL` → `oop_fatal("autorelease without an active pool")`；追加到 `objects`（容量不足翻倍，初始 8）。
 - `oop_autorelease_return(obj)`：`oop_autorelease_add(obj); return obj;`。
-- 安装 `AutoreleasePool` 方法（类已由 runtime 建好，本任务设置 `instance_size = sizeof(struct oop_autorelease_pool)` 后 `oop_finalize_builtin(AutoreleasePool)`）：`init`（active 已为 1 则终止；设 `previous = (id)g_pool_top`、`active = 1`、`g_pool_top = self`、返回 self）、`drain`（按设计 6.6.4 六步：校验栈顶/active → 弹栈 `active = 0` → 从 0 到 count-1 逐个 `oop_release_raw` → `free(objects)` 并清空 → `oop_release_raw(self)` → 返回 nil）、`retain`/`release`/`autorelease`（`oop_fatal`）、`dealloc`（active 为 1 则终止；`free(objects)`；`return sendSuper(self, _cmd, sel("dealloc"));`）。
+- 安装 `AutoreleasePool` 方法（类已由 runtime 建好，本任务设置 `instance_size = sizeof(struct oop_autorelease_pool)` 后 `oop_finalize_builtin(AutoreleasePool)`）：`init`（active 已为 1 则终止；设 `previous = (id)g_pool_top`、`active = 1`、`g_pool_top = self`、返回 self）、`drain`（按设计 6.6.4 六步：校验栈顶/active → 弹栈 `active = 0` → 从 0 到 count-1 逐个 `oop_release_raw` → `free(objects)` 并清空 → `oop_release_raw(self)` → 返回 nil）、`retain`/`release`/`autorelease`（`oop_fatal`）、`dealloc`（active 为 1 则终止；`free(objects)`；`return sendSuper(self, cmd, sel("dealloc"));`）。
 - 在 `oop_runtime_init` 的内置类创建之后调用两个 install 函数。
 
 - [ ] **Step 5: 运行测试确认通过**
@@ -922,7 +922,7 @@ Run: `cmake --build build` → 链接失败（String 构造/方法未实现）�
 - 内部静态 `reserve(s, need)`：`capacity` 不足时翻倍到 `>= need`，`realloc`，OOM 终止；始终维持 `bytes[length] == '\0'`。`init` 重写：分配初始容量（如 16）并置空串，返回 self（若 `bytes` 已非空先释放再重置，防止重复 init 泄漏）。`appendString:`：参数必须是 String（非 nil）；`src = other->bytes; add = other->length;` 调 `reserve(self, self->length + add + 1)` 后再 `memcpy(self->bytes + self->length, src, add)`——当 `other == self` 时 `src` 必须在 `reserve` 之后重新取 `self->bytes`（否则 realloc 后源指针失效），且目标区间 `[len, 2len)` 与源 `[0, len)` 不重叠；更新 `length` 并补 `'\0'`；返回 nil。
 - `length` / `byteAt:`：`length` 返回 `oop_autorelease_return(box_ullong(length))`；`byteAt:` 用 `oop_number_to_index(args[0])`，`>= length` 终止，返回 `oop_autorelease_return(box_int((unsigned char)bytes[idx]))`。
 - `isEqual:`：参数必须为 String 且非 nil（否则返回假，不终止——nil/非 String 为假）；长度相等且 `memcmp == 0` 为真；返回 autoreleased `box_bool`。`hash`：FNV-1a 64（offset `1469598103934665603ULL`，prime `1099511628211ULL`），返回 autoreleased `box_ullong`。
-- `description` 返回 self（借出）；`copy` 返回 `string_from_bytes(bytes, length)`（+1 新副本）；`dealloc`：`free(bytes)`，`return sendSuper(self, _cmd, sel("dealloc"));`。
+- `description` 返回 self（借出）；`copy` 返回 `string_from_bytes(bytes, length)`（+1 新副本）；`dealloc`：`free(bytes)`，`return sendSuper(self, cmd, sel("dealloc"));`。
 - `oop_string_install()`：设 `instance_size = sizeof(struct oop_string)`；安装所有方法（`init` 是覆盖 Object 的同名方法，装到 String 自身方法表）；`oop_finalize_builtin(String)`；`oop_runtime_init` 中调用。
 
 - [ ] **Step 4: 运行测试确认通过**
@@ -952,7 +952,7 @@ Expected: 全部 PASS。
 
 static id make_pool(void) { return send(send(AutoreleasePool, sel("alloc")), sel("init")); }
 static const char *desc_cstr(id obj) { return string_cstr(send(obj, sel("description"))); }
-static id dummy_self(id self, Method _cmd, const id *args, size_t argc) { (void)_cmd; (void)args; (void)argc; return self; }
+static id dummy_self(id self, Method cmd, const id *args, size_t argc) { (void)cmd; (void)args; (void)argc; return self; }
 
 static void test_descriptions(void) {
     oop_runtime_init();
@@ -1044,9 +1044,9 @@ Expected: 全部 PASS（Number/Pointer 定型时四项必须选择器均已安�
 
 static id make_pool(void) { return send(send(AutoreleasePool, sel("alloc")), sel("init")); }
 static int g_p8_deallocs;
-static id p8_counting_dealloc(id self, Method _cmd, const id *args, size_t argc) {
+static id p8_counting_dealloc(id self, Method cmd, const id *args, size_t argc) {
     (void)args; (void)argc; g_p8_deallocs++;
-    return sendSuper(self, _cmd, sel("dealloc"));
+    return sendSuper(self, cmd, sel("dealloc"));
 }
 static Class p8_tracked(const char *name) {
     Class c = class_create(name, Object);
@@ -1212,7 +1212,7 @@ Run: `cmake --build build` → 链接失败（`class_addProperty` 等未定义�
 
 - [ ] **Step 4: 实现通用访问器与 dealloc 字段清理（`object.c`）**
 
-- `oop_property_get_imp`：`Property p = ((struct oop_method *)_cmd)->property;` 定位 `slot = (id *)((char *)self + p->offset)`；`argc` 必须为 0；strong/copy/assign 返回 `*slot`；weak（Task 9 接入真实弱链接；本任务若遇 WEAK 直接终止或按未实现处理）。
+- `oop_property_get_imp`：`Property p = ((struct oop_method *)cmd)->property;` 定位 `slot = (id *)((char *)self + p->offset)`；`argc` 必须为 0；strong/copy/assign 返回 `*slot`；weak（Task 9 接入真实弱链接；本任务若遇 WEAK 直接终止或按未实现处理）。
 - `oop_property_set_imp`：`argc == 1`，`newv = args[0]`；`old = *slot`；`newv == old` 直接返回 nil；按 `p->attrs`：STRONG → `oop_retain_raw(newv); *slot = newv; oop_release_raw(old);`；COPY → `id copied = send(newv, sel("copy")); *slot = copied; oop_release_raw(old);`（newv 为 nil 时 `send` 返回 nil）；ASSIGN → `*slot = newv;`；WEAK 留到 Task 9。返回 nil。
 - `Object` 的 `-dealloc` 在 `free(self)` 前：对 `object_getClass(self)` 沿 `superclass` 链到 nil 的每个类，遍历其 `properties`：STRONG/COPY 取槽值、先把槽置 nil、`oop_release_raw(值)`；ASSIGN 置空；WEAK 留到 Task 9。最后 `free(self)`。
 - 注意：`dealloc` 的类链遍历从接收者真实类开始，因此子类覆盖 dealloc 并调用 `super` 后，Object 的 dealloc 会清理整条链上所有 Property 字段。
@@ -1242,9 +1242,9 @@ Expected: 全部 PASS。
 
 static id make_pool(void) { return send(send(AutoreleasePool, sel("alloc")), sel("init")); }
 static int g_w9_deallocs;
-static id w9_counting_dealloc(id self, Method _cmd, const id *args, size_t argc) {
+static id w9_counting_dealloc(id self, Method cmd, const id *args, size_t argc) {
     (void)args; (void)argc; g_w9_deallocs++;
-    return sendSuper(self, _cmd, sel("dealloc"));
+    return sendSuper(self, cmd, sel("dealloc"));
 }
 static Class w9_tracked(const char *name) {
     Class c = class_create(name, Object);
@@ -1354,9 +1354,9 @@ Expected: 全部 PASS。
 
 static id make_pool(void) { return send(send(AutoreleasePool, sel("alloc")), sel("init")); }
 static int g_a10_deallocs;
-static id a10_dealloc(id self, Method _cmd, const id *args, size_t argc) {
+static id a10_dealloc(id self, Method cmd, const id *args, size_t argc) {
     (void)args; (void)argc; g_a10_deallocs++;
-    return sendSuper(self, _cmd, sel("dealloc"));
+    return sendSuper(self, cmd, sel("dealloc"));
 }
 static Class a10_tracked(const char *name) {
     Class c = class_create(name, Object);
@@ -1475,7 +1475,7 @@ Expected: 链接失败（Array 尚未安装/构造）。确认测试已注册。
 - [ ] **Step 3: 实现 `src/array.c`**
 
 - `array.c` 内部静态 `reserve(a, need)`：容量不足从 8 开始翻倍到 `>= need`，`realloc`，OOM 终止。
-- 按设计 6.9.7 实现全部方法：`init`（空，返回 self）；`count`；`objectAtIndex:`（`oop_number_to_index(args[0])` 后 `>= count` 终止，返回借出元素）；`addObject:`（nil 终止；先 `reserve(count+1)`，再 `oop_retain_raw(arg)` 存入）；`replaceObjectAtIndex:withObject:`（索引越界或新值 nil 终止；`oop_retain_raw(new)` → 写入槽 → `oop_release_raw(old)`，同指针也安全）；`removeObjectAtIndex:`（越界终止；取出旧元素、`memmove` 前移、`count--`、`oop_release_raw(old)`）；`removeAllObjects`（逐个 release、`count = 0`）；`containsObject:`（nil 终止；循环 `send(items[i], sel("isEqual:"), arg)` 并 `unbox_bool`）；`isEqual:`（非 Array/nil 为假；count 相同且逐元素 isEqual）；`hash`（`h = count; h = h * 31 + elemHash` 逐元素）；`description`（用 `send(send(String, alloc), init)` 创建可变 String，逐个 `appendString:` 拼接 `"["`、元素 description、`", "`、`"]"`，最后 `oop_autorelease_return`；创建的临时 String 从 `string_from_cstr` 得到的 +1 需要 `release` 或用后即释，最终由池回收）；`copy`（新 Array，逐个 `addObject:` 原元素并返回 +1，不 autorelease）；`dealloc`（release 全部元素、`free(items)`、`return sendSuper(self, _cmd, sel("dealloc"));`）。
+- 按设计 6.9.7 实现全部方法：`init`（空，返回 self）；`count`；`objectAtIndex:`（`oop_number_to_index(args[0])` 后 `>= count` 终止，返回借出元素）；`addObject:`（nil 终止；先 `reserve(count+1)`，再 `oop_retain_raw(arg)` 存入）；`replaceObjectAtIndex:withObject:`（索引越界或新值 nil 终止；`oop_retain_raw(new)` → 写入槽 → `oop_release_raw(old)`，同指针也安全）；`removeObjectAtIndex:`（越界终止；取出旧元素、`memmove` 前移、`count--`、`oop_release_raw(old)`）；`removeAllObjects`（逐个 release、`count = 0`）；`containsObject:`（nil 终止；循环 `send(items[i], sel("isEqual:"), arg)` 并 `unbox_bool`）；`isEqual:`（非 Array/nil 为假；count 相同且逐元素 isEqual）；`hash`（`h = count; h = h * 31 + elemHash` 逐元素）；`description`（用 `send(send(String, alloc), init)` 创建可变 String，逐个 `appendString:` 拼接 `"["`、元素 description、`", "`、`"]"`，最后 `oop_autorelease_return`；创建的临时 String 从 `string_from_cstr` 得到的 +1 需要 `release` 或用后即释，最终由池回收）；`copy`（新 Array，逐个 `addObject:` 原元素并返回 +1，不 autorelease）；`dealloc`（release 全部元素、`free(items)`、`return sendSuper(self, cmd, sel("dealloc"));`）。
 - `oop_array_install()`：设 `instance_size = sizeof(struct oop_array)`，安装方法，`oop_finalize_builtin(Array)`；在 `oop_runtime_init` 中 String 之后调用。
 
 - [ ] **Step 4: 运行测试确认通过**
@@ -1506,9 +1506,9 @@ Expected: 全部 PASS。
 
 static id make_pool(void) { return send(send(AutoreleasePool, sel("alloc")), sel("init")); }
 static int g_d11_deallocs;
-static id d11_dealloc(id self, Method _cmd, const id *args, size_t argc) {
+static id d11_dealloc(id self, Method cmd, const id *args, size_t argc) {
     (void)args; (void)argc; g_d11_deallocs++;
-    return sendSuper(self, _cmd, sel("dealloc"));
+    return sendSuper(self, cmd, sel("dealloc"));
 }
 static Class d11_tracked(const char *name) {
     Class c = class_create(name, Object);
@@ -1682,7 +1682,7 @@ Expected: 链接失败（Dictionary 尚未安装）。确认测试已注册。
   - `hash`：顺序无关：`h = 0;` 对每个 FULL 条目 `h ^= oop_hash_u64(keyHash + 0x9e3779b97f4a7c15ULL * (valueHash + 1));`（任意对称组合，只需相等字典哈希相同）；返回 autoreleased `box_ullong`。
   - `description`：类似 Array，用可变 String 拼 `"{ "`、`键 description`、`" = "`、`值 description`、`"; "` 循环、`"}"`，返回 autoreleased String。
   - `copy`：`id c = send(send(Dictionary, alloc), init);` 遍历自身 FULL 条目，`send(c, sel("setObject:forKey:"), value, key)`（键会再被 copy、值被 retain）；返回 c（+1，不 autorelease）。
-  - `dealloc`：release 所有 FULL 条目键值，`free(entries)`，`return sendSuper(self, _cmd, sel("dealloc"));`。
+  - `dealloc`：release 所有 FULL 条目键值，`free(entries)`，`return sendSuper(self, cmd, sel("dealloc"));`。
 - `oop_dictionary_install()`：设 `instance_size = sizeof(struct oop_dictionary)`，安装全部方法，`oop_finalize_builtin(Dictionary)`；在 `oop_runtime_init` 中 Array 之后调用。
 
 - [ ] **Step 4: 运行测试确认通过**
@@ -1714,21 +1714,21 @@ Expected: 全部 PASS。
 static Class g_i_animal, g_i_person;
 /* 公开 API 里没有内部辅助 oop_autorelease_return：返回 +0 新对象前先 send(obj, sel("autorelease")) */
 static id ar_ret(id obj) { return send(obj, sel("autorelease")); }
-static id animal_speak(id self, Method _cmd, const id *args, size_t argc) {
-    (void)self; (void)_cmd; (void)args; (void)argc;
+static id animal_speak(id self, Method cmd, const id *args, size_t argc) {
+    (void)self; (void)cmd; (void)args; (void)argc;
     return ar_ret(string_from_cstr("..."));
 }
-static id person_speak(id self, Method _cmd, const id *args, size_t argc) {
+static id person_speak(id self, Method cmd, const id *args, size_t argc) {
     (void)args; (void)argc;
-    id base = sendSuper(self, _cmd, sel("speak"));   /* +0 "..." */
+    id base = sendSuper(self, cmd, sel("speak"));   /* +0 "..." */
     id out = send(base, sel("copy"));                /* +1 copy */
     id tail = string_from_cstr(" I am a person.");
     send(out, sel("appendString:"), tail);
     send(tail, sel("release"));
     return ar_ret(out);
 }
-static id person_greet(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id person_greet(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd; (void)args; (void)argc;
     id name = send(self, sel("name"));
     id out = string_from_cstr("Hello, ");
     id bang = string_from_cstr("!");
@@ -1737,14 +1737,14 @@ static id person_greet(id self, Method _cmd, const id *args, size_t argc) {
     send(bang, sel("release"));
     return ar_ret(out);
 }
-static id animal_species(id self, Method _cmd, const id *args, size_t argc) {
-    (void)self; (void)_cmd; (void)args; (void)argc;
+static id animal_species(id self, Method cmd, const id *args, size_t argc) {
+    (void)self; (void)cmd; (void)args; (void)argc;
     return ar_ret(string_from_cstr("Animal"));
 }
 static int g_i_person_deallocs;
-static id person_dealloc(id self, Method _cmd, const id *args, size_t argc) {
+static id person_dealloc(id self, Method cmd, const id *args, size_t argc) {
     (void)args; (void)argc; g_i_person_deallocs++;
-    return sendSuper(self, _cmd, sel("dealloc"));
+    return sendSuper(self, cmd, sel("dealloc"));
 }
 
 static void test_runtime_assembled_person_with_super_and_weak(void) {

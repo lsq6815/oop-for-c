@@ -8,8 +8,8 @@
 id oop_alloc_raw(Class cls) {
     struct oop_class *c = (struct oop_class *)cls;
     if (c->instance_size < sizeof(struct oop_object)) {
-        oop_fatal("oop_alloc_raw: class \"%s\" has invalid instance size %zu",
-                  c->name, c->instance_size);
+        oop_fatal("oop_alloc_raw: class \"%s\" has invalid instance size %zu", c->name,
+                  c->instance_size);
     }
     struct oop_object *obj = calloc(1, c->instance_size);
     if (!obj) oop_fatal("out of memory allocating instance of class \"%s\"", c->name);
@@ -32,8 +32,10 @@ void oop_retain_raw(id obj) {
 
 static void weak_link_unlink(struct oop_weak_link *link, id target) {
     struct oop_object *t = (struct oop_object *)target;
-    if (link->prev != NULL) link->prev->next = link->next;
-    else t->weak_targets = link->next;
+    if (link->prev != NULL)
+        link->prev->next = link->next;
+    else
+        t->weak_targets = link->next;
     if (link->next != NULL) link->next->prev = link->prev;
     link->prev = NULL;
     link->next = NULL;
@@ -93,8 +95,10 @@ void oop_release_raw(id obj) {
 
 /* ObjectMeta class methods */
 
-static id obj_alloc(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id obj_alloc(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     if (!oop_is_class_object(self)) oop_fatal("alloc: receiver is not a class");
     struct oop_class *c = (struct oop_class *)self;
     if (c->class_flags & OOP_CLASS_METACLASS) {
@@ -110,35 +114,43 @@ static id obj_alloc(id self, Method _cmd, const id *args, size_t argc) {
     return oop_alloc_raw(self);
 }
 
-static id obj_new(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id obj_new(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     id obj = send(self, sel("alloc"));
     return send(obj, sel("init"));
 }
 
-static id meta_class(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id meta_class(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     return self;
 }
 
-static id meta_superclass(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id meta_superclass(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     return class_getSuperclass(self);
 }
 
 /* Object instance methods */
 
-static id obj_init(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id obj_init(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     return self;
 }
 
 /* Property accessors */
 
-id oop_property_get_imp(id self, Method _cmd, const id *args, size_t argc) {
+id oop_property_get_imp(id self, Method cmd, const id *args, size_t argc) {
     (void)args;
     if (argc != 0) oop_fatal("property getter expects 0 arguments");
-    struct oop_method *m = (struct oop_method *)_cmd;
+    struct oop_method *m = (struct oop_method *)cmd;
     if (m->property == nil) oop_fatal("property getter has no Property metadata");
     struct oop_property *p = (struct oop_property *)m->property;
     id *slot = (id *)(void *)((char *)self + p->offset);
@@ -146,9 +158,9 @@ id oop_property_get_imp(id self, Method _cmd, const id *args, size_t argc) {
     return *slot;
 }
 
-id oop_property_set_imp(id self, Method _cmd, const id *args, size_t argc) {
+id oop_property_set_imp(id self, Method cmd, const id *args, size_t argc) {
     if (argc != 1) oop_fatal("property setter expects 1 argument");
-    struct oop_method *m = (struct oop_method *)_cmd;
+    struct oop_method *m = (struct oop_method *)cmd;
     if (m->property == nil) oop_fatal("property setter has no Property metadata");
     struct oop_property *p = (struct oop_property *)m->property;
     id *slot = (id *)(void *)((char *)self + p->offset);
@@ -186,13 +198,14 @@ id oop_property_set_imp(id self, Method _cmd, const id *args, size_t argc) {
     }
 }
 
-static id obj_dealloc(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id obj_dealloc(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     if (((struct oop_object *)self)->flags & OOP_OBJ_IMMORTAL) {
         oop_fatal("dealloc sent to an immortal object");
     }
-    for (Class c = object_getClass(self); c != nil;
-         c = ((struct oop_class *)c)->superclass) {
+    for (Class c = object_getClass(self); c != nil; c = ((struct oop_class *)c)->superclass) {
         for (Property prop = ((struct oop_class *)c)->properties; prop != nil;
              prop = ((struct oop_property *)prop)->next) {
             struct oop_property *p = (struct oop_property *)prop;
@@ -226,56 +239,71 @@ static id obj_dealloc(id self, Method _cmd, const id *args, size_t argc) {
     return nil;
 }
 
-static id obj_retain(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id obj_retain(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     oop_retain_raw(self);
     return self;
 }
 
-static id obj_release(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id obj_release(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     oop_release_raw(self);
     return nil;
 }
 
-static id obj_autorelease(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id obj_autorelease(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     oop_autorelease_add(self);
     return self;
 }
 
-static id obj_retain_count(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id obj_retain_count(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     struct oop_object *o = (struct oop_object *)self;
-    unsigned long long count = (o->flags & OOP_OBJ_IMMORTAL)
-                                   ? ULLONG_MAX
-                                   : (unsigned long long)o->refcount;
+    unsigned long long count =
+        (o->flags & OOP_OBJ_IMMORTAL) ? ULLONG_MAX : (unsigned long long)o->refcount;
     return oop_autorelease_return(box_ullong(count));
 }
 
-static id obj_class(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id obj_class(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     return object_getClass(self);
 }
 
-static id obj_superclass(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id obj_superclass(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     return class_getSuperclass(object_getClass(self));
 }
 
-static id obj_is_equal(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)argc;
+static id obj_is_equal(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)argc;
     id other = args[0];
     return oop_autorelease_return(box_bool(other != nil && self == other));
 }
 
-static id obj_hash(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id obj_hash(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     return oop_autorelease_return(box_ullong(oop_hash_u64((uint64_t)(uintptr_t)self)));
 }
 
-static id obj_is_kind_of(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)argc;
+static id obj_is_kind_of(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)argc;
     id cls = args[0];
     if (cls == nil) return oop_autorelease_return(box_bool(false));
     if (!oop_is_class_object(cls)) {
@@ -284,8 +312,9 @@ static id obj_is_kind_of(id self, Method _cmd, const id *args, size_t argc) {
     return oop_autorelease_return(box_bool(oop_is_kind_of(self, cls) != 0));
 }
 
-static id obj_is_member_of(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)argc;
+static id obj_is_member_of(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)argc;
     id cls = args[0];
     if (cls == nil) return oop_autorelease_return(box_bool(false));
     if (!oop_is_class_object(cls)) {
@@ -294,31 +323,34 @@ static id obj_is_member_of(id self, Method _cmd, const id *args, size_t argc) {
     return oop_autorelease_return(box_bool(object_getClass(self) == cls));
 }
 
-static id obj_responds_to_selector(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)argc;
+static id obj_responds_to_selector(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)argc;
     id name = args[0];
     if (name == nil || object_getClass(name) != SelectorClass) {
         oop_fatal("respondsToSelector:: argument is not a selector");
     }
-    return oop_autorelease_return(
-        box_bool(oop_lookup_method(object_getClass(self), name) != nil));
+    return oop_autorelease_return(box_bool(oop_lookup_method(object_getClass(self), name) != nil));
 }
 
-static id obj_copy(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id obj_copy(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     oop_fatal("copy not supported by class \"%s\"", class_getName(object_getClass(self)));
 }
 
-static id obj_description(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id obj_description(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     const char *name = class_getName(object_getClass(self));
     size_t name_len = strlen(name);
     if (name_len > SIZE_MAX - 40) oop_fatal("description: class name too long");
     size_t size = name_len + 40;
     char *buf = malloc(size);
     if (!buf) oop_fatal("out of memory formatting description");
-    snprintf(buf, size, "<%s: 0x%llx>", name,
-             (unsigned long long)(uintptr_t)self);
+    snprintf(buf, size, "<%s: 0x%llx>", name, (unsigned long long)(uintptr_t)self);
     id result = string_from_cstr(buf);
     free(buf);
     return oop_autorelease_return(result);
@@ -342,7 +374,8 @@ void oop_object_install(void) {
     class_addMethod(Object, sel("hash"), obj_hash, OOP_OWNERSHIP_AUTO);
     class_addMethod(Object, sel("isKindOf:"), obj_is_kind_of, OOP_OWNERSHIP_AUTO);
     class_addMethod(Object, sel("isMemberOf:"), obj_is_member_of, OOP_OWNERSHIP_AUTO);
-    class_addMethod(Object, sel("respondsToSelector:"), obj_responds_to_selector, OOP_OWNERSHIP_AUTO);
+    class_addMethod(Object, sel("respondsToSelector:"), obj_responds_to_selector,
+                    OOP_OWNERSHIP_AUTO);
     class_addMethod(Object, sel("copy"), obj_copy, OOP_OWNERSHIP_AUTO);
     class_addMethod(Object, sel("description"), obj_description, OOP_OWNERSHIP_AUTO);
 }

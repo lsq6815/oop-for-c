@@ -3,8 +3,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-Class Object, ObjectMeta, Value, Number, Pointer, Null, String, Array,
-    Dictionary, AutoreleasePool, SelectorClass, MethodClass, PropertyClass;
+Class Object, ObjectMeta, Value, Number, Pointer, Null, String, Array, Dictionary, AutoreleasePool,
+    SelectorClass, MethodClass, PropertyClass;
 
 static int g_state;
 
@@ -59,8 +59,8 @@ static void register_class(Class cls) {
     g_classes[g_class_count++] = cls;
 }
 
-static Class new_class_raw(const char *name, Class isa, Class superclass,
-                           uint32_t flags, size_t instance_size) {
+static Class new_class_raw(const char *name, Class isa, Class superclass, uint32_t flags,
+                           size_t instance_size) {
     struct oop_class *c = calloc(1, sizeof(*c));
     if (!c) oop_fatal("out of memory");
     c->base.isa = isa;
@@ -83,7 +83,7 @@ static Class create_class_pair(const char *name, Class superclass) {
     size_t len = strlen(name);
     char *meta_name = malloc(len + sizeof("Meta"));
     if (!meta_name) oop_fatal("out of memory");
-    memcpy(meta_name, name, len);
+    memcpy(meta_name, name, len + 1);
     memcpy(meta_name + len, "Meta", sizeof("Meta"));
 
     if (find_class_by_name(name) != nil) {
@@ -123,14 +123,13 @@ void oop_runtime_init(void) {
     if (g_state != 0) return;
     g_state = 1;
 
-    ObjectMeta = new_class_raw("ObjectMeta", nil, nil,
-                               OOP_CLASS_METACLASS | OOP_CLASS_FINALIZED,
+    ObjectMeta = new_class_raw("ObjectMeta", nil, nil, OOP_CLASS_METACLASS | OOP_CLASS_FINALIZED,
                                sizeof(struct oop_class));
     ((struct oop_class *)ObjectMeta)->base.isa = ObjectMeta;
     ((struct oop_class *)ObjectMeta)->isa_metaclass = ObjectMeta;
 
-    Object = new_class_raw("Object", ObjectMeta, nil, OOP_CLASS_FINALIZED,
-                           sizeof(struct oop_object));
+    Object =
+        new_class_raw("Object", ObjectMeta, nil, OOP_CLASS_FINALIZED, sizeof(struct oop_object));
     ((struct oop_class *)ObjectMeta)->superclass = Object;
 
     Value = create_class_pair("Value", Object);
@@ -226,8 +225,7 @@ Class class_create(const char *name, Class superclass) {
         oop_fatal("class_create: cannot subclass metaclass");
     }
     if (super_flags & OOP_CLASS_INTERNAL) {
-        oop_fatal("class_create: cannot subclass internal class \"%s\"",
-                  class_getName(superclass));
+        oop_fatal("class_create: cannot subclass internal class \"%s\"", class_getName(superclass));
     }
     return create_class_pair(name, superclass);
 }
@@ -236,8 +234,7 @@ static struct oop_method *find_own_method(Class cls, SEL name);
 
 static void oop_check_required(Class cls) {
     struct oop_class *c = (struct oop_class *)cls;
-    for (Class anc = c->superclass; anc != nil;
-         anc = ((struct oop_class *)anc)->superclass) {
+    for (Class anc = c->superclass; anc != nil; anc = ((struct oop_class *)anc)->superclass) {
         struct oop_class *a = (struct oop_class *)anc;
         if (!(a->class_flags & OOP_CLASS_ABSTRACT)) continue;
         if (a->required_selectors == NULL) continue;
@@ -251,7 +248,8 @@ static void oop_check_required(Class cls) {
                 }
             }
             if (!found) {
-                oop_fatal("class \"%s\" does not implement required selector \"%s\" of abstract class \"%s\"",
+                oop_fatal("class \"%s\" does not implement required selector \"%s\" of abstract "
+                          "class \"%s\"",
                           c->name, sel_getName(*req), a->name);
             }
         }
@@ -272,9 +270,7 @@ void class_finalize(Class cls) {
         !(((struct oop_class *)c->superclass)->class_flags & OOP_CLASS_FINALIZED)) {
         class_finalize(c->superclass);
     }
-    size_t offset = c->superclass != nil
-                        ? ((struct oop_class *)c->superclass)->instance_size
-                        : 0;
+    size_t offset = c->superclass != nil ? ((struct oop_class *)c->superclass)->instance_size : 0;
     for (Property p = c->properties; p != nil; p = ((struct oop_property *)p)->next) {
         struct oop_property *prop = (struct oop_property *)p;
         prop->offset = offset;
@@ -282,8 +278,8 @@ void class_finalize(Class cls) {
     }
     c->instance_size = offset;
     if (c->instance_size < sizeof(struct oop_object)) {
-        oop_fatal("class_finalize: class \"%s\" has invalid instance size %zu",
-                  c->name, c->instance_size);
+        oop_fatal("class_finalize: class \"%s\" has invalid instance size %zu", c->name,
+                  c->instance_size);
     }
     oop_check_required(cls);
     c->class_flags |= OOP_CLASS_FINALIZED;
@@ -293,8 +289,8 @@ void oop_finalize_builtin(Class cls) {
     require_class(cls, "oop_finalize_builtin");
     struct oop_class *c = (struct oop_class *)cls;
     if (c->instance_size < sizeof(struct oop_object)) {
-        oop_fatal("oop_finalize_builtin: class \"%s\" has invalid instance size %zu",
-                  c->name, c->instance_size);
+        oop_fatal("oop_finalize_builtin: class \"%s\" has invalid instance size %zu", c->name,
+                  c->instance_size);
     }
     oop_check_required(cls);
     c->class_flags |= OOP_CLASS_FINALIZED;
@@ -356,8 +352,8 @@ static int word_is(const char *name, size_t len, const char *word) {
 static int oop_default_returns_owned(SEL name) {
     const char *s = sel_getName(name);
     size_t len = strcspn(s, ":");
-    return word_is(s, len, "alloc") || word_is(s, len, "new") ||
-           word_is(s, len, "copy") || word_is(s, len, "mutableCopy");
+    return word_is(s, len, "alloc") || word_is(s, len, "new") || word_is(s, len, "copy") ||
+           word_is(s, len, "mutableCopy");
 }
 
 Method oop_new_method(Class owner, SEL name, IMP imp, int returns_owned, Property property) {
@@ -365,8 +361,7 @@ Method oop_new_method(Class owner, SEL name, IMP imp, int returns_owned, Propert
     if (imp == NULL) oop_fatal("cannot create method with NULL implementation");
     if (returns_owned == OOP_OWNERSHIP_AUTO) {
         returns_owned = oop_default_returns_owned(name);
-    } else if (returns_owned != OOP_RETURNS_NOT_OWNED &&
-               returns_owned != OOP_RETURNS_OWNED) {
+    } else if (returns_owned != OOP_RETURNS_NOT_OWNED && returns_owned != OOP_RETURNS_OWNED) {
         oop_fatal("invalid returns_owned value for selector \"%s\"", s->name);
     }
     struct oop_method *m = calloc(1, sizeof(*m));
@@ -416,11 +411,9 @@ void class_addMethod(Class cls, SEL name, IMP imp, int returns_owned) {
     }
     struct oop_class *c = (struct oop_class *)cls;
     if (find_own_method(cls, name) != NULL) {
-        oop_fatal("class_addMethod: duplicate method \"%s\" in class \"%s\"",
-                  s->name, c->name);
+        oop_fatal("class_addMethod: duplicate method \"%s\" in class \"%s\"", s->name, c->name);
     }
-    struct oop_method *m = (struct oop_method *)oop_new_method(cls, name, imp,
-                                                               returns_owned, nil);
+    struct oop_method *m = (struct oop_method *)oop_new_method(cls, name, imp, returns_owned, nil);
     m->next = c->methods;
     c->methods = (Method)m;
 }
@@ -429,8 +422,7 @@ void class_addClassMethod(Class cls, SEL name, IMP imp, int returns_owned) {
     oop_ensure_init();
     require_class(cls, "class_addClassMethod");
     if (((struct oop_class *)cls)->class_flags & OOP_CLASS_METACLASS) {
-        oop_fatal("class_addClassMethod: receiver \"%s\" is a metaclass",
-                  class_getName(cls));
+        oop_fatal("class_addClassMethod: receiver \"%s\" is a metaclass", class_getName(cls));
     }
     class_addMethod(object_getClass(cls), name, imp, returns_owned);
 }
@@ -447,17 +439,18 @@ void class_replaceMethod(Class cls, SEL name, IMP imp, int returns_owned) {
     for (Method m = c->methods; m != nil; m = ((struct oop_method *)m)->next) {
         struct oop_method *cur = (struct oop_method *)m;
         if (cur->name == name) {
-            struct oop_method *nm = (struct oop_method *)oop_new_method(
-                cls, name, imp, returns_owned, nil);
+            struct oop_method *nm =
+                (struct oop_method *)oop_new_method(cls, name, imp, returns_owned, nil);
             nm->next = cur->next;
-            if (prev != NULL) prev->next = (Method)nm;
-            else c->methods = (Method)nm;
+            if (prev != NULL)
+                prev->next = (Method)nm;
+            else
+                c->methods = (Method)nm;
             return;
         }
         prev = cur;
     }
-    struct oop_method *nm = (struct oop_method *)oop_new_method(cls, name, imp,
-                                                                returns_owned, nil);
+    struct oop_method *nm = (struct oop_method *)oop_new_method(cls, name, imp, returns_owned, nil);
     nm->next = c->methods;
     c->methods = (Method)nm;
 }
@@ -496,8 +489,8 @@ static int valid_property_name(const char *name) {
     if (name == NULL || name[0] < 'a' || name[0] > 'z') return 0;
     for (const char *p = name + 1; *p != '\0'; p++) {
         char ch = *p;
-        int ok = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
-                 (ch >= '0' && ch <= '9') || ch == '_';
+        int ok = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') ||
+                 ch == '_';
         if (!ok) return 0;
     }
     return 1;
@@ -521,10 +514,10 @@ Property class_addProperty(Class cls, const char *name, unsigned attrs) {
     if (c->class_flags & OOP_CLASS_FINALIZED) {
         oop_fatal("class_addProperty: class \"%s\" is already finalized", c->name);
     }
-    if (attrs != OOP_PROP_STRONG && attrs != OOP_PROP_WEAK &&
-        attrs != OOP_PROP_COPY && attrs != OOP_PROP_ASSIGN) {
-        oop_fatal("class_addProperty: invalid attributes %u for \"%s\"",
-                  attrs, name != NULL ? name : "(null)");
+    if (attrs != OOP_PROP_STRONG && attrs != OOP_PROP_WEAK && attrs != OOP_PROP_COPY &&
+        attrs != OOP_PROP_ASSIGN) {
+        oop_fatal("class_addProperty: invalid attributes %u for \"%s\"", attrs,
+                  name != NULL ? name : "(null)");
     }
     if (!valid_property_name(name)) {
         oop_fatal("class_addProperty: invalid property name \"%s\" in class \"%s\"",
@@ -532,8 +525,8 @@ Property class_addProperty(Class cls, const char *name, unsigned attrs) {
     }
     for (Class k = cls; k != nil; k = ((struct oop_class *)k)->superclass) {
         if (find_own_property(k, name) != nil) {
-            oop_fatal("class_addProperty: duplicate property \"%s\" in class \"%s\"",
-                      name, c->name);
+            oop_fatal("class_addProperty: duplicate property \"%s\" in class \"%s\"", name,
+                      c->name);
         }
     }
 
@@ -549,8 +542,7 @@ Property class_addProperty(Class cls, const char *name, unsigned attrs) {
     SEL setter_sel = sel_registerName(setter_name);
     free(setter_name);
 
-    if (find_own_method(cls, getter_sel) != NULL ||
-        find_own_method(cls, setter_sel) != NULL) {
+    if (find_own_method(cls, getter_sel) != NULL || find_own_method(cls, setter_sel) != NULL) {
         oop_fatal("class_addProperty: accessor for property \"%s\" already exists in class \"%s\"",
                   name, c->name);
     }

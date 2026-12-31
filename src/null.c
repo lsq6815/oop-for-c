@@ -3,29 +3,40 @@
 
 static id g_null;
 
-static id null_is_equal(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)argc;
+static id null_is_equal(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)argc;
     return oop_autorelease_return(box_bool(args[0] == self));
 }
 
-static id null_hash(id self, Method _cmd, const id *args, size_t argc) {
-    (void)self; (void)_cmd; (void)args; (void)argc;
-    return oop_autorelease_return(
-        box_ullong((unsigned long long)oop_hash_u64(0x4e554c4cULL)));
+static id null_hash(id self, Method cmd, const id *args, size_t argc) {
+    (void)self;
+    (void)cmd;
+    (void)args;
+    (void)argc;
+    return oop_autorelease_return(box_ullong((unsigned long long)oop_hash_u64(0x4e554c4cULL)));
 }
 
-static id null_copy(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id null_copy(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     return self;
 }
 
-static id null_description(id self, Method _cmd, const id *args, size_t argc) {
-    (void)self; (void)_cmd; (void)args; (void)argc;
+static id null_description(id self, Method cmd, const id *args, size_t argc) {
+    (void)self;
+    (void)cmd;
+    (void)args;
+    (void)argc;
     return oop_autorelease_return(string_from_cstr("<Null>"));
 }
 
-static id null_class_null(id self, Method _cmd, const id *args, size_t argc) {
-    (void)self; (void)_cmd; (void)args; (void)argc;
+static id null_class_null(id self, Method cmd, const id *args, size_t argc) {
+    (void)self;
+    (void)cmd;
+    (void)args;
+    (void)argc;
     return g_null;
 }
 

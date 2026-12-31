@@ -3,11 +3,7 @@
 #include <string.h>
 
 /* Dictionary internal data (private to this module). */
-enum oop_dict_state {
-    OOP_DICT_EMPTY = 0,
-    OOP_DICT_FULL = 1,
-    OOP_DICT_TOMBSTONE = 2
-};
+enum oop_dict_state { OOP_DICT_EMPTY = 0, OOP_DICT_FULL = 1, OOP_DICT_TOMBSTONE = 2 };
 
 struct oop_dict_entry {
     uint64_t hash;
@@ -172,8 +168,7 @@ static struct oop_dict_entry *dict_probe(struct oop_dictionary *d, id key, uint6
 }
 
 /* Detaches the whole table so reentrant dictionary access sees an empty table. */
-static void dict_detach(struct oop_dictionary *d,
-                        struct oop_dict_entry **out_entries,
+static void dict_detach(struct oop_dictionary *d, struct oop_dict_entry **out_entries,
                         size_t *out_capacity) {
     *out_entries = d->entries;
     *out_capacity = d->capacity;
@@ -202,8 +197,10 @@ static void dict_discard_snapshot(struct oop_dict_entry *entries, size_t capacit
     free(entries);
 }
 
-static id dictionary_init(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id dictionary_init(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     struct oop_dictionary *d = as_dictionary(self, "init");
     oop_retain_raw(self);
     struct oop_dict_entry *old_entries = NULL;
@@ -214,14 +211,17 @@ static id dictionary_init(id self, Method _cmd, const id *args, size_t argc) {
     return self;
 }
 
-static id dictionary_count(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id dictionary_count(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     struct oop_dictionary *d = as_dictionary(self, "count");
     return oop_autorelease_return(box_ullong((unsigned long long)d->count));
 }
 
-static id dictionary_object_for_key(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)argc;
+static id dictionary_object_for_key(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)argc;
     struct oop_dictionary *d = as_dictionary(self, "objectForKey:");
     id key = args[0];
     if (key == nil) return nil;
@@ -235,8 +235,9 @@ static id dictionary_object_for_key(id self, Method _cmd, const id *args, size_t
     return result;
 }
 
-static id dictionary_set_object_for_key(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)argc;
+static id dictionary_set_object_for_key(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)argc;
     struct oop_dictionary *d = as_dictionary(self, "setObject:forKey:");
     id value = args[0];
     id key = args[1];
@@ -284,8 +285,9 @@ static id dictionary_set_object_for_key(id self, Method _cmd, const id *args, si
     return nil;
 }
 
-static id dictionary_remove_object_for_key(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)argc;
+static id dictionary_remove_object_for_key(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)argc;
     struct oop_dictionary *d = as_dictionary(self, "removeObjectForKey:");
     id key = args[0];
     if (key == nil) return nil;
@@ -316,8 +318,10 @@ static id dictionary_remove_object_for_key(id self, Method _cmd, const id *args,
     return nil;
 }
 
-static id dictionary_remove_all_objects(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id dictionary_remove_all_objects(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     struct oop_dictionary *d = as_dictionary(self, "removeAllObjects");
     /* Keep self alive while keys/values deallocate; detach first so reentrant
        operations see an empty dictionary and cannot release the same entry twice. */
@@ -330,8 +334,10 @@ static id dictionary_remove_all_objects(id self, Method _cmd, const id *args, si
     return nil;
 }
 
-static id dictionary_all_keys(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id dictionary_all_keys(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     struct oop_dictionary *d = as_dictionary(self, "allKeys");
     oop_retain_raw(self);
     id result = send(send(Array, sel("alloc")), sel("init"));
@@ -346,8 +352,9 @@ static id dictionary_all_keys(id self, Method _cmd, const id *args, size_t argc)
     return oop_autorelease_return(result);
 }
 
-static id dictionary_is_equal(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)argc;
+static id dictionary_is_equal(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)argc;
     struct oop_dictionary *d = as_dictionary(self, "isEqual:");
     id other = args[0];
     if (other == nil || !oop_is_kind_of(other, Dictionary)) {
@@ -389,17 +396,18 @@ static id dictionary_is_equal(id self, Method _cmd, const id *args, size_t argc)
     return oop_autorelease_return(box_bool(equal != 0));
 }
 
-static id dictionary_hash(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id dictionary_hash(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     struct oop_dictionary *d = as_dictionary(self, "hash");
     struct oop_dict_snap snap;
     dict_snapshot_take(d, &snap);
     uint64_t h = 0;
     for (size_t i = 0; i < snap.count; i++) {
-        uint64_t value_hash =
-            (uint64_t)unbox_ullong(send(snap.items[i].value, sel("hash")));
-        uint64_t combined = h ^ oop_hash_u64(snap.items[i].hash +
-            0x9e3779b97f4a7c15ULL * (value_hash + 1));
+        uint64_t value_hash = (uint64_t)unbox_ullong(send(snap.items[i].value, sel("hash")));
+        uint64_t combined =
+            h ^ oop_hash_u64(snap.items[i].hash + 0x9e3779b97f4a7c15ULL * (value_hash + 1));
         h = combined;
     }
     dict_snapshot_release(&snap);
@@ -413,8 +421,10 @@ static void append_cstr(id str, const char *cstr) {
     oop_release_raw(tmp);
 }
 
-static id dictionary_description(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id dictionary_description(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     struct oop_dictionary *d = as_dictionary(self, "description");
     struct oop_dict_snap snap;
     dict_snapshot_take(d, &snap);
@@ -433,36 +443,40 @@ static id dictionary_description(id self, Method _cmd, const id *args, size_t ar
     return oop_autorelease_return(result);
 }
 
-static id dictionary_copy(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id dictionary_copy(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     struct oop_dictionary *d = as_dictionary(self, "copy");
     struct oop_dict_snap snap;
     dict_snapshot_take(d, &snap);
     id result = send(send(Dictionary, sel("alloc")), sel("init"));
     for (size_t i = 0; i < snap.count; i++) {
-        (void)send(result, sel("setObject:forKey:"),
-                   snap.items[i].value, snap.items[i].key);
+        (void)send(result, sel("setObject:forKey:"), snap.items[i].value, snap.items[i].key);
     }
     dict_snapshot_release(&snap);
     return result;
 }
 
-static id dictionary_dealloc(id self, Method _cmd, const id *args, size_t argc) {
-    (void)args; (void)argc;
+static id dictionary_dealloc(id self, Method cmd, const id *args, size_t argc) {
+    (void)args;
+    (void)argc;
     struct oop_dictionary *d = (struct oop_dictionary *)self;
     struct oop_dict_entry *old_entries = NULL;
     size_t old_capacity = 0;
     dict_detach(d, &old_entries, &old_capacity);
     dict_discard_snapshot(old_entries, old_capacity);
-    return sendSuper(self, _cmd, sel("dealloc"));
+    return sendSuper(self, cmd, sel("dealloc"));
 }
 
 void oop_dictionary_install(void) {
     ((struct oop_class *)Dictionary)->instance_size = sizeof(struct oop_dictionary);
     class_addMethod(Dictionary, sel("init"), dictionary_init, OOP_OWNERSHIP_AUTO);
     class_addMethod(Dictionary, sel("count"), dictionary_count, OOP_OWNERSHIP_AUTO);
-    class_addMethod(Dictionary, sel("objectForKey:"), dictionary_object_for_key, OOP_OWNERSHIP_AUTO);
-    class_addMethod(Dictionary, sel("setObject:forKey:"), dictionary_set_object_for_key, OOP_OWNERSHIP_AUTO);
+    class_addMethod(Dictionary, sel("objectForKey:"), dictionary_object_for_key,
+                    OOP_OWNERSHIP_AUTO);
+    class_addMethod(Dictionary, sel("setObject:forKey:"), dictionary_set_object_for_key,
+                    OOP_OWNERSHIP_AUTO);
     class_addMethod(Dictionary, sel("removeObjectForKey:"), dictionary_remove_object_for_key,
                     OOP_OWNERSHIP_AUTO);
     class_addMethod(Dictionary, sel("removeAllObjects"), dictionary_remove_all_objects,

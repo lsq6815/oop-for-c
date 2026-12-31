@@ -3,9 +3,15 @@
 #include <float.h>
 #include <limits.h>
 
-static id make_pool(void) { return send(send(AutoreleasePool, sel("alloc")), sel("init")); }
-static int num_eq(id a, id b) { return unbox_bool(send(a, sel("isEqual:"), b)); }
-static unsigned long long num_hash(id a) { return unbox_ullong(send(a, sel("hash"))); }
+static id make_pool(void) {
+    return send(send(AutoreleasePool, sel("alloc")), sel("init"));
+}
+static int num_eq(id a, id b) {
+    return unbox_bool(send(a, sel("isEqual:"), b));
+}
+static unsigned long long num_hash(id a) {
+    return unbox_ullong(send(a, sel("hash")));
+}
 static int num_eq_release(id a, id b) {
     int result = num_eq(a, b);
     send(a, sel("release"));
@@ -90,7 +96,8 @@ static void test_float_and_conversions(void) {
     n = box_double(-3.9);
     TEST_ASSERT_INT_EQ(unbox_int(n), -3);
     send(n, sel("release"));
-    volatile double z = 0.0; double nan = z / z;
+    volatile double z = 0.0;
+    double nan = z / z;
     n = box_double(nan);
     TEST_ASSERT_INT_EQ(unbox_int(n), 0);
     float nf = unbox_float(n);
@@ -128,10 +135,13 @@ static void test_number_equality_and_hash(void) {
     TEST_ASSERT(!num_eq_release(box_ullong(ULLONG_MAX), box_llong(-1)));
     TEST_ASSERT(num_eq_release(box_double(-0.0), box_int(0)));
     TEST_ASSERT_INT_EQ(num_hash_release(box_double(-0.0)), num_hash_release(box_int(0)));
-    TEST_ASSERT(num_eq_release(box_ullong(9223372036854775808ULL), box_double(9223372036854775808.0)));
+    TEST_ASSERT(
+        num_eq_release(box_ullong(9223372036854775808ULL), box_double(9223372036854775808.0)));
     TEST_ASSERT_INT_EQ(num_hash_release(box_ullong(9223372036854775808ULL)),
                        num_hash_release(box_double(9223372036854775808.0)));
-    volatile double z = 0.0; double nan = z / z; id n = box_double(nan);
+    volatile double z = 0.0;
+    double nan = z / z;
+    id n = box_double(nan);
     TEST_ASSERT(!num_eq(n, n));
     send(n, sel("release"));
     TEST_ASSERT(!num_eq_release(box_int(1), nil));
@@ -148,7 +158,10 @@ static void test_number_copy_returns_same_retained(void) {
     send(c, sel("release"));
     send(pool, sel("drain"));
 }
-static void test_abort_unbox_wrong_type(void) { oop_runtime_init(); (void)unbox_int((id)Object); }
+static void test_abort_unbox_wrong_type(void) {
+    oop_runtime_init();
+    (void)unbox_int((id)Object);
+}
 
 void oop_register_number_tests(void) {
     oop_test_add("integer_boxes_roundtrip", test_integer_boxes_roundtrip, 0);

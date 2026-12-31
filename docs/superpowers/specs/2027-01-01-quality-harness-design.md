@@ -24,7 +24,7 @@
 - 本机 Scoop 安装 `mingw-mstorsjo-llvm-ucrt`（LLVM 23.1.8，MinGW UCRT 原生 `clang-format.exe` / `clang-tidy.exe`）。MinGW 版 clang-tidy 默认目标与 GCC 兼容，传 `-std=c11 -Iinclude -Isrc` 即可直接分析，无系统头错误。
 - OpenCode 已运行会话的子进程可能继承旧 `PATH`；质量脚本在 Windows 找不到二进制时自动从注册表重读 `Machine` + `User` 的 `Path` 合并重试。
 - 已安装 `pre-commit 4.6.0`、Python 3.14、GitHub 远端 `git@github.com:lsq6815/oop-for-c.git`。
-- `.clang-tidy` 候选规则实测：全仓 38 个 `.c` 文件 0 错误；除 `_cmd` 保留标识符告警外仅 6 处遗留告警（详见 5.3）。
+- `.clang-tidy` 候选规则实测：全仓 38 个 `.c` 文件 0 错误；除 `cmd` 保留标识符告警外仅 6 处遗留告警（详见 5.3）。
 
 ## 3. Approaches（考虑过的方案）
 
@@ -66,7 +66,7 @@ LLVM 23 语法实测有效配置：
 ### 4.4 遗留 6 处告警清理原则
 1. `bench/bench_composite.c`：`bugprone-implicit-widening-of-multiplication-result` → 指针偏移前先显式转换为 `size_t` 再相乘。
 2. `bench/bench_harness.c`：2 处 `clang-analyzer-deadcode.DeadStores`（`a`、`c`）→ 先核实是否与基准统计/防优化汇聚有关，再做最小正确清理（不改基准测量语义，跑 `oop_bench` 验证）。
-3. `src/runtime.c` `oop_strdup`：`bugprone-not-null-terminated-result` → 代码已 `strlen(s)+1` 分配并拷贝 `len` 字节、由调用方或拷贝本身保证结尾；若调整写法不能消除误报，加带理由的局部 `// NOLINT(bugprone-not-null-terminated-result)`。
+3. `src/runtime.c` `create_class_pair`：`bugprone-not-null-terminated-result` → 代码已 `strlen(s)+1` 分配并拷贝 `len` 字节、由调用方或拷贝本身保证结尾；若调整写法不能消除误报，加带理由的局部 `// NOLINT(bugprone-not-null-terminated-result)`。
 4. `tests/test_abstract_values.c`：`performance-no-int-to-ptr` → 测试用非解引用伪指针值，加带理由的局部 `// NOLINT(performance-no-int-to-ptr)` 或等价安全构造。
 5. `tests/test_harness.c`：`bugprone-command-processor,cert-env33-c` → 故意 `system()` 派生 abort 子进程，在该行加带理由的 `// NOLINT(bugprone-command-processor,cert-env33-c)`，保留对其他位置 `system()` 调用的拦截。
 

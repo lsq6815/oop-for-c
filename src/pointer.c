@@ -1,8 +1,9 @@
 #include "oop_internal.h"
 #include <stdio.h>
 
-static id pointer_is_equal(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)argc;
+static id pointer_is_equal(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)argc;
     id other = args[0];
     if (other == nil || !oop_is_kind_of(other, Pointer)) {
         return oop_autorelease_return(box_bool(false));
@@ -12,21 +13,27 @@ static id pointer_is_equal(id self, Method _cmd, const id *args, size_t argc) {
     return oop_autorelease_return(box_bool(a->value == b->value));
 }
 
-static id pointer_hash(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id pointer_hash(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     const struct oop_pointer *p = (const struct oop_pointer *)self;
     return oop_autorelease_return(
         box_ullong((unsigned long long)oop_hash_u64((uint64_t)(uintptr_t)p->value)));
 }
 
-static id pointer_copy(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id pointer_copy(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     oop_retain_raw(self);
     return self;
 }
 
-static id pointer_description(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id pointer_description(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     const struct oop_pointer *p = (const struct oop_pointer *)self;
     char buf[32];
     snprintf(buf, sizeof buf, "0x%llx", (unsigned long long)(uintptr_t)p->value);

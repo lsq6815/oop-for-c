@@ -33,15 +33,15 @@ id send(id receiver, SEL name, ...) {
     return result;
 }
 
-id sendSuper(id receiver, Method _cmd, SEL name, ...) {
+id sendSuper(id receiver, Method cmd, SEL name, ...) {
     if (receiver == nil) return nil;
-    if (_cmd == nil || object_getClass(_cmd) != MethodClass) {
+    if (cmd == nil || object_getClass(cmd) != MethodClass) {
         oop_fatal("sendSuper: invalid Method");
     }
     if (name == nil) oop_fatal("sendSuper: nil selector");
     oop_ensure_init();
 
-    Class start = class_getSuperclass(method_getOwner(_cmd));
+    Class start = class_getSuperclass(method_getOwner(cmd));
     size_t argc = sel_getArity(name);
 
     id stack_buf[16];
@@ -60,8 +60,8 @@ id sendSuper(id receiver, Method _cmd, SEL name, ...) {
     Method m = start != nil ? oop_lookup_method(start, name) : nil;
     if (m == nil) {
         if (argv != stack_buf) free(argv);
-        oop_fatal("no super implementation of selector \"%s\" for class \"%s\"",
-                  sel_getName(name), class_getName(object_getClass(receiver)));
+        oop_fatal("no super implementation of selector \"%s\" for class \"%s\"", sel_getName(name),
+                  class_getName(object_getClass(receiver)));
     }
     id result = ((struct oop_method *)m)->imp(receiver, m, argv, argc);
     if (argv != stack_buf) free(argv);

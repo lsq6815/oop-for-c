@@ -3,9 +3,18 @@
 #include <limits.h>
 #include <string.h>
 
-static id make_pool(void) { return send(send(AutoreleasePool, sel("alloc")), sel("init")); }
-static const char *desc_cstr(id obj) { return string_cstr(send(obj, sel("description"))); }
-static id dummy_self(id self, Method _cmd, const id *args, size_t argc) { (void)_cmd; (void)args; (void)argc; return self; }
+static id make_pool(void) {
+    return send(send(AutoreleasePool, sel("alloc")), sel("init"));
+}
+static const char *desc_cstr(id obj) {
+    return string_cstr(send(obj, sel("description")));
+}
+static id dummy_self(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
+    return self;
+}
 
 static void test_descriptions(void) {
     oop_runtime_init();
@@ -17,15 +26,27 @@ static void test_descriptions(void) {
     TEST_ASSERT(strncmp(od, prefix, strlen(prefix)) == 0);
     const char *hex = od + strlen(prefix);
     TEST_ASSERT(*hex != '\0');
-    while ((*hex >= '0' && *hex <= '9') || (*hex >= 'a' && *hex <= 'f')) hex++;
+    while ((*hex >= '0' && *hex <= '9') || (*hex >= 'a' && *hex <= 'f'))
+        hex++;
     TEST_ASSERT(*hex == '>');
     TEST_ASSERT(hex[1] == '\0');
     send(o, sel("release"));
-    id n = box_int(-42); TEST_ASSERT(strcmp(desc_cstr(n), "-42") == 0); send(n, sel("release"));
-    n = box_double(1.5); TEST_ASSERT(strcmp(desc_cstr(n), "1.5") == 0); send(n, sel("release"));
-    n = box_ullong(ULLONG_MAX); TEST_ASSERT(strcmp(desc_cstr(n), "18446744073709551615") == 0); send(n, sel("release"));
-    id p = box_ptr((void *)(uintptr_t)0x1234); TEST_ASSERT(strcmp(desc_cstr(p), "0x1234") == 0); send(p, sel("release"));
-    p = box_ptr(NULL); TEST_ASSERT(strcmp(desc_cstr(p), "0x0") == 0); send(p, sel("release"));
+    id n = box_int(-42);
+    TEST_ASSERT(strcmp(desc_cstr(n), "-42") == 0);
+    send(n, sel("release"));
+    n = box_double(1.5);
+    TEST_ASSERT(strcmp(desc_cstr(n), "1.5") == 0);
+    send(n, sel("release"));
+    n = box_ullong(ULLONG_MAX);
+    TEST_ASSERT(strcmp(desc_cstr(n), "18446744073709551615") == 0);
+    send(n, sel("release"));
+    // NOLINTNEXTLINE(performance-no-int-to-ptr): sentinel pointer value for hex formatting test
+    id p = box_ptr((void *)(uintptr_t)0x1234);
+    TEST_ASSERT(strcmp(desc_cstr(p), "0x1234") == 0);
+    send(p, sel("release"));
+    p = box_ptr(NULL);
+    TEST_ASSERT(strcmp(desc_cstr(p), "0x0") == 0);
+    send(p, sel("release"));
     TEST_ASSERT(strcmp(desc_cstr(null_object()), "<Null>") == 0);
     send(pool, sel("drain"));
 }

@@ -33,8 +33,10 @@ static void reserve(struct oop_array *a, size_t need) {
     a->capacity = cap;
 }
 
-static id array_init(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id array_init(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     struct oop_array *a = as_array(self, "init");
     oop_retain_raw(self);
     id *old_items = a->items;
@@ -50,22 +52,26 @@ static id array_init(id self, Method _cmd, const id *args, size_t argc) {
     return self;
 }
 
-static id array_count(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id array_count(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     struct oop_array *a = as_array(self, "count");
     return oop_autorelease_return(box_ullong((unsigned long long)a->count));
 }
 
-static id array_object_at_index(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)argc;
+static id array_object_at_index(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)argc;
     struct oop_array *a = as_array(self, "objectAtIndex:");
     size_t idx = oop_number_to_index(args[0]);
     if (idx >= a->count) oop_fatal("objectAtIndex: index out of range");
     return a->items[idx];
 }
 
-static id array_add_object(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)argc;
+static id array_add_object(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)argc;
     struct oop_array *a = as_array(self, "addObject:");
     id obj = args[0];
     if (obj == nil) oop_fatal("addObject: nil object");
@@ -76,8 +82,9 @@ static id array_add_object(id self, Method _cmd, const id *args, size_t argc) {
     return nil;
 }
 
-static id array_replace_object_at_index(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)argc;
+static id array_replace_object_at_index(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)argc;
     struct oop_array *a = as_array(self, "replaceObjectAtIndex:withObject:");
     size_t idx = oop_number_to_index(args[0]);
     if (idx >= a->count) oop_fatal("replaceObjectAtIndex:withObject: index out of range");
@@ -90,23 +97,25 @@ static id array_replace_object_at_index(id self, Method _cmd, const id *args, si
     return nil;
 }
 
-static id array_remove_object_at_index(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)argc;
+static id array_remove_object_at_index(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)argc;
     struct oop_array *a = as_array(self, "removeObjectAtIndex:");
     size_t idx = oop_number_to_index(args[0]);
     if (idx >= a->count) oop_fatal("removeObjectAtIndex: index out of range");
     id old = a->items[idx];
     if (idx + 1 < a->count) {
-        memmove(&a->items[idx], &a->items[idx + 1],
-                (a->count - idx - 1) * sizeof(id));
+        memmove(&a->items[idx], &a->items[idx + 1], (a->count - idx - 1) * sizeof(id));
     }
     a->count--;
     oop_release_raw(old);
     return nil;
 }
 
-static id array_remove_all_objects(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id array_remove_all_objects(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     struct oop_array *a = as_array(self, "removeAllObjects");
     /* Keep self alive while element deallocs run; detach first so a reentrant
        call sees an empty array and cannot release the same element twice. */
@@ -149,8 +158,9 @@ static void release_snapshot(id *snap, size_t n) {
     free(snap);
 }
 
-static id array_contains_object(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)argc;
+static id array_contains_object(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)argc;
     struct oop_array *a = as_array(self, "containsObject:");
     id target = args[0];
     if (target == nil) oop_fatal("containsObject: nil object");
@@ -172,8 +182,9 @@ static id array_contains_object(id self, Method _cmd, const id *args, size_t arg
     return result;
 }
 
-static id array_is_equal(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)argc;
+static id array_is_equal(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)argc;
     struct oop_array *a = as_array(self, "isEqual:");
     id other = args[0];
     if (other == nil || !oop_is_kind_of(other, Array)) {
@@ -202,8 +213,10 @@ static id array_is_equal(id self, Method _cmd, const id *args, size_t argc) {
     return result;
 }
 
-static id array_hash(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id array_hash(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     struct oop_array *a = as_array(self, "hash");
     oop_retain_raw(self);
     size_t n;
@@ -226,8 +239,10 @@ static void append_cstr(id str, const char *cstr) {
     oop_release_raw(tmp);
 }
 
-static id array_description(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id array_description(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     struct oop_array *a = as_array(self, "description");
     oop_retain_raw(self);
     size_t n;
@@ -246,8 +261,10 @@ static id array_description(id self, Method _cmd, const id *args, size_t argc) {
     return autoreleased;
 }
 
-static id array_copy(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id array_copy(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
+    (void)args;
+    (void)argc;
     struct oop_array *a = as_array(self, "copy");
     id result = send(send(Array, sel("alloc")), sel("init"));
     for (size_t i = 0; i < a->count; i++) {
@@ -256,8 +273,9 @@ static id array_copy(id self, Method _cmd, const id *args, size_t argc) {
     return result;
 }
 
-static id array_dealloc(id self, Method _cmd, const id *args, size_t argc) {
-    (void)args; (void)argc;
+static id array_dealloc(id self, Method cmd, const id *args, size_t argc) {
+    (void)args;
+    (void)argc;
     struct oop_array *a = (struct oop_array *)self;
     id *old_items = a->items;
     size_t old_count = a->count;
@@ -268,7 +286,7 @@ static id array_dealloc(id self, Method _cmd, const id *args, size_t argc) {
         oop_release_raw(old_items[i]);
     }
     free(old_items);
-    return sendSuper(self, _cmd, sel("dealloc"));
+    return sendSuper(self, cmd, sel("dealloc"));
 }
 
 void oop_array_install(void) {
@@ -277,9 +295,10 @@ void oop_array_install(void) {
     class_addMethod(Array, sel("count"), array_count, OOP_OWNERSHIP_AUTO);
     class_addMethod(Array, sel("objectAtIndex:"), array_object_at_index, OOP_OWNERSHIP_AUTO);
     class_addMethod(Array, sel("addObject:"), array_add_object, OOP_OWNERSHIP_AUTO);
-    class_addMethod(Array, sel("replaceObjectAtIndex:withObject:"),
-                    array_replace_object_at_index, OOP_OWNERSHIP_AUTO);
-    class_addMethod(Array, sel("removeObjectAtIndex:"), array_remove_object_at_index, OOP_OWNERSHIP_AUTO);
+    class_addMethod(Array, sel("replaceObjectAtIndex:withObject:"), array_replace_object_at_index,
+                    OOP_OWNERSHIP_AUTO);
+    class_addMethod(Array, sel("removeObjectAtIndex:"), array_remove_object_at_index,
+                    OOP_OWNERSHIP_AUTO);
     class_addMethod(Array, sel("removeAllObjects"), array_remove_all_objects, OOP_OWNERSHIP_AUTO);
     class_addMethod(Array, sel("containsObject:"), array_contains_object, OOP_OWNERSHIP_AUTO);
     class_addMethod(Array, sel("isEqual:"), array_is_equal, OOP_OWNERSHIP_AUTO);

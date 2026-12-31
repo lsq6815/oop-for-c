@@ -45,11 +45,16 @@ static const char *yes_no(int value) {
 
 static const char *attr_name(unsigned attrs) {
     switch (attrs) {
-    case OOP_PROP_STRONG: return "strong";
-    case OOP_PROP_WEAK:   return "weak";
-    case OOP_PROP_COPY:   return "copy";
-    case OOP_PROP_ASSIGN: return "assign";
-    default:              return "unknown";
+    case OOP_PROP_STRONG:
+        return "strong";
+    case OOP_PROP_WEAK:
+        return "weak";
+    case OOP_PROP_COPY:
+        return "copy";
+    case OOP_PROP_ASSIGN:
+        return "assign";
+    default:
+        return "unknown";
     }
 }
 
@@ -58,18 +63,18 @@ static const char *attr_name(unsigned attrs) {
 /* ------------------------------------------------------------------------- */
 
 /* Animal -speak: returns a new autoreleased String "...". */
-static id animal_speak(id self, Method _cmd, const id *args, size_t argc) {
+static id animal_speak(id self, Method cmd, const id *args, size_t argc) {
     (void)self;
-    (void)_cmd;
+    (void)cmd;
     (void)args;
     (void)argc;
     return ar(string_from_cstr("..."));
 }
 
 /* Animal +species: returns a new autoreleased String "Animal". */
-static id animal_species(id self, Method _cmd, const id *args, size_t argc) {
+static id animal_species(id self, Method cmd, const id *args, size_t argc) {
     (void)self;
-    (void)_cmd;
+    (void)cmd;
     (void)args;
     (void)argc;
     return ar(string_from_cstr("Animal"));
@@ -80,25 +85,25 @@ static id animal_species(id self, Method _cmd, const id *args, size_t argc) {
  * implementation, copies the returned String (+1), appends more text and
  * hands the result to the autorelease pool (+0 return, non-owning selector).
  */
-static id person_speak(id self, Method _cmd, const id *args, size_t argc) {
+static id person_speak(id self, Method cmd, const id *args, size_t argc) {
     (void)args;
     (void)argc;
-    id base = sendSuper(self, _cmd, sel("speak")); /* +0 "...", owned by the pool */
+    id base = sendSuper(self, cmd, sel("speak"));  /* +0 "...", owned by the pool */
     id out = send(base, sel("copy"));              /* +1 independent copy */
     id tail = string_from_cstr(" I am a person."); /* +1 */
     send(out, sel("appendString:"), tail);
-    send(tail, sel("release"));                    /* give up our +1 on the tail */
-    return ar(out);                                /* pool owns it; caller gets +0 */
+    send(tail, sel("release")); /* give up our +1 on the tail */
+    return ar(out);             /* pool owns it; caller gets +0 */
 }
 
 /* Person -greet: returns a new autoreleased String "Hello, <name>!". */
-static id person_greet(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd;
+static id person_greet(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
     (void)args;
     (void)argc;
-    id name = send(self, sel("name"));     /* +0 borrowed from the property slot */
-    id out = string_from_cstr("Hello, ");  /* +1 */
-    id bang = string_from_cstr("!");       /* +1 */
+    id name = send(self, sel("name"));    /* +0 borrowed from the property slot */
+    id out = string_from_cstr("Hello, "); /* +1 */
+    id bang = string_from_cstr("!");      /* +1 */
     send(out, sel("appendString:"), name);
     send(out, sel("appendString:"), bang);
     send(bang, sel("release"));
@@ -106,22 +111,22 @@ static id person_greet(id self, Method _cmd, const id *args, size_t argc) {
 }
 
 /* Person +species: overrides the inherited class method and calls super. */
-static id person_species(id self, Method _cmd, const id *args, size_t argc) {
+static id person_species(id self, Method cmd, const id *args, size_t argc) {
     (void)args;
     (void)argc;
-    id base = sendSuper(self, _cmd, sel("species")); /* +0 "Animal" via Animal's metaclass */
-    id out = send(base, sel("copy"));                /* +1 */
+    id base = sendSuper(self, cmd, sel("species")); /* +0 "Animal" via Animal's metaclass */
+    id out = send(base, sel("copy"));               /* +1 */
     append_cstr(out, " (Person)");
     return ar(out);
 }
 
 /* Person -dealloc: prints a line, then chains to the superclass implementation. */
-static id person_dealloc(id self, Method _cmd, const id *args, size_t argc) {
+static id person_dealloc(id self, Method cmd, const id *args, size_t argc) {
     (void)args;
     (void)argc;
     id name = send(self, sel("name")); /* slots are still populated before super runs */
     printf("[dealloc] Person \"%s\"\n", name != nil ? string_cstr(name) : "(no name)");
-    return sendSuper(self, _cmd, sel("dealloc")); /* Object's -dealloc releases the slots */
+    return sendSuper(self, cmd, sel("dealloc")); /* Object's -dealloc releases the slots */
 }
 
 /* ------------------------------------------------------------------------- */
@@ -174,22 +179,18 @@ int main(void) {
     Class animal = build_animal();
     Class person = build_person(animal);
 
-    printf("Animal: name=%s superclass=%s metaclass=%s\n",
-           class_getName(animal), class_getName(class_getSuperclass(animal)),
-           class_getName(class_getMetaclass(animal)));
-    printf("Person: name=%s superclass=%s metaclass=%s\n",
-           class_getName(person), class_getName(class_getSuperclass(person)),
-           class_getName(class_getMetaclass(person)));
-    printf("Person finalized=%s instance size=%lu bytes\n",
-           yes_no(class_isFinalized(person)),
+    printf("Animal: name=%s superclass=%s metaclass=%s\n", class_getName(animal),
+           class_getName(class_getSuperclass(animal)), class_getName(class_getMetaclass(animal)));
+    printf("Person: name=%s superclass=%s metaclass=%s\n", class_getName(person),
+           class_getName(class_getSuperclass(person)), class_getName(class_getMetaclass(person)));
+    printf("Person finalized=%s instance size=%lu bytes\n", yes_no(class_isFinalized(person)),
            (unsigned long)class_getInstanceSize(person));
 
     static const char *const property_names[] = {"name", "friend", "age"};
     for (size_t i = 0; i < sizeof property_names / sizeof property_names[0]; i++) {
         Property prop = class_getProperty(person, property_names[i]);
-        printf("Person property %-6s attr=%-6s slot offset=%lu\n",
-               property_getName(prop), attr_name(property_getAttributes(prop)),
-               (unsigned long)property_getOffset(prop));
+        printf("Person property %-6s attr=%-6s slot offset=%lu\n", property_getName(prop),
+               attr_name(property_getAttributes(prop)), (unsigned long)property_getOffset(prop));
     }
 
     /* --------------------------------------------------------------------- */
@@ -199,16 +200,16 @@ int main(void) {
     send(alice, sel("setName:"), alice_name);  /* strong setter keeps its own reference */
     printf("name retainCount right after setName: %llu\n",
            unbox_ullong(send(alice_name, sel("retainCount")))); /* caller + property slot */
-    send(alice_name, sel("release"));          /* caller gives up its own +1 */
+    send(alice_name, sel("release"));                           /* caller gives up its own +1 */
     printf("Alice.name = %s (retainCount %llu after caller release)\n",
            string_cstr(send(alice, sel("name"))),
            unbox_ullong(send(alice_name, sel("retainCount"))));
 
-    id age = box_int(30);                      /* +1, caller-owned */
-    send(alice, sel("setAge:"), age);          /* copy setter sends -copy and stores the result */
+    id age = box_int(30);             /* +1, caller-owned */
+    send(alice, sel("setAge:"), age); /* copy setter sends -copy and stores the result */
     printf("age retainCount after copy setter: %llu (Number -copy returns self, retained)\n",
            unbox_ullong(send(age, sel("retainCount"))));
-    send(age, sel("release"));                 /* caller's +1 on the boxed value */
+    send(age, sel("release")); /* caller's +1 on the boxed value */
     printf("Alice.age = %d\n", unbox_int(send(alice, sel("age"))));
 
     /* --------------------------------------------------------------------- */
@@ -234,8 +235,7 @@ int main(void) {
     print_section("4. Class and metaclass identities");
     Class person_meta = class_getMetaclass(person);
     printf("send(alice, class) = %s; instance superclass chain: Person -> %s -> %s\n",
-           class_getName(send(alice, sel("class"))),
-           class_getName(send(alice, sel("superclass"))),
+           class_getName(send(alice, sel("class"))), class_getName(send(alice, sel("superclass"))),
            class_getName(class_getSuperclass(class_getSuperclass(person))));
     printf("send(Person, class) = %s, send(Person, superclass) = %s\n",
            class_getName(send(person, sel("class"))),
@@ -263,25 +263,24 @@ int main(void) {
 
     /* --------------------------------------------------------------------- */
     print_section("6. Boxing and unboxing numbers");
-    id n_int = box_int(42);               /* +1 */
-    id n_double = box_double(42.0);       /* +1 */
-    id n_float = box_float(1.5f);         /* +1 */
-    id n_bool = box_bool(true);           /* +1 */
-    id n_big = box_llong(-9000000000LL);  /* +1 */
-    printf("unbox: int=%d double=%.1f float=%.1f bool=%d llong=%lld\n",
-           unbox_int(n_int), unbox_double(n_double), (double)unbox_float(n_float),
-           unbox_bool(n_bool) ? 1 : 0, unbox_llong(n_big));
-    printf("description: int=%s double=%s\n",
-           string_cstr(send(n_int, sel("description"))),
+    id n_int = box_int(42);              /* +1 */
+    id n_double = box_double(42.0);      /* +1 */
+    id n_float = box_float(1.5f);        /* +1 */
+    id n_bool = box_bool(true);          /* +1 */
+    id n_big = box_llong(-9000000000LL); /* +1 */
+    printf("unbox: int=%d double=%.1f float=%.1f bool=%d llong=%lld\n", unbox_int(n_int),
+           unbox_double(n_double), (double)unbox_float(n_float), unbox_bool(n_bool) ? 1 : 0,
+           unbox_llong(n_big));
+    printf("description: int=%s double=%s\n", string_cstr(send(n_int, sel("description"))),
            string_cstr(send(n_double, sel("description"))));
     printf("isEqual: 42 vs 42.0 -> %s, hashes equal -> %s\n",
            yes_no(unbox_bool(send(n_int, sel("isEqual:"), n_double))),
            yes_no(unbox_ullong(send(n_int, sel("hash"))) ==
                   unbox_ullong(send(n_double, sel("hash")))));
     id n_copy = send(n_int, sel("copy")); /* +1: Number -copy returns self, retained */
-    printf("copy shares identity: %s, original retainCount: %llu\n",
-           yes_no(n_copy == n_int), unbox_ullong(send(n_int, sel("retainCount"))));
-    send(n_copy, sel("release"));         /* drop the copy's +1 */
+    printf("copy shares identity: %s, original retainCount: %llu\n", yes_no(n_copy == n_int),
+           unbox_ullong(send(n_int, sel("retainCount"))));
+    send(n_copy, sel("release")); /* drop the copy's +1 */
     printf("original retainCount after releasing copy: %llu\n",
            unbox_ullong(send(n_int, sel("retainCount"))));
     send(n_int, sel("release"));
@@ -292,14 +291,14 @@ int main(void) {
 
     /* --------------------------------------------------------------------- */
     print_section("7. String, Array, Dictionary and Null");
-    id text = string_from_cstr("Hello");   /* +1 */
+    id text = string_from_cstr("Hello"); /* +1 */
     append_cstr(text, ", OOP");
     printf("String: \"%s\" length=%llu\n", string_cstr(text),
            unbox_ullong(send(text, sel("length"))));
     id text_copy = send(text, sel("copy")); /* +1 independent copy */
     append_cstr(text, "!");
-    printf("String copy isolation: original=\"%s\" copy=\"%s\"\n",
-           string_cstr(text), string_cstr(text_copy));
+    printf("String copy isolation: original=\"%s\" copy=\"%s\"\n", string_cstr(text),
+           string_cstr(text_copy));
     send(text, sel("release"));
     send(text_copy, sel("release"));
 
@@ -311,8 +310,7 @@ int main(void) {
     send(array, sel("addObject:"), null_object()); /* Null is the boxed-nil placeholder */
     send(elem_str, sel("release"));
     send(elem_num, sel("release"));
-    printf("Array count=%llu description=%s\n",
-           unbox_ullong(send(array, sel("count"))),
+    printf("Array count=%llu description=%s\n", unbox_ullong(send(array, sel("count"))),
            string_cstr(send(array, sel("description"))));
     id seven = box_int(7); /* +1 */
     printf("Array containsObject:7 -> %s\n",
@@ -320,25 +318,24 @@ int main(void) {
     send(seven, sel("release"));
     send(array, sel("release"));
 
-    id dict = send(Dictionary, sel("new"));    /* +1 */
-    id key_name = string_from_cstr("name");    /* +1 mutable caller key */
-    id value = string_from_cstr("Alice");      /* +1 */
+    id dict = send(Dictionary, sel("new"));                /* +1 */
+    id key_name = string_from_cstr("name");                /* +1 mutable caller key */
+    id value = string_from_cstr("Alice");                  /* +1 */
     send(dict, sel("setObject:forKey:"), value, key_name); /* stores a private -copy of key */
-    append_cstr(key_name, " (mutated)");       /* mutating the original key must not affect lookup */
-    id key_empty = string_from_cstr("empty");  /* +1 */
+    append_cstr(key_name, " (mutated)");      /* mutating the original key must not affect lookup */
+    id key_empty = string_from_cstr("empty"); /* +1 */
     send(dict, sel("setObject:forKey:"), null_object(), key_empty); /* Null as boxed nil value */
-    id lookup = string_from_cstr("name");      /* +1 */
-    id found = send(dict, sel("objectForKey:"), lookup); /* +0 borrowed value */
+    id lookup = string_from_cstr("name");                           /* +1 */
+    id found = send(dict, sel("objectForKey:"), lookup);            /* +0 borrowed value */
     printf("Dictionary count=%llu objectForKey:\"name\"=%s (original key now \"%s\")\n",
-           unbox_ullong(send(dict, sel("count"))),
-           found != nil ? string_cstr(found) : "nil", string_cstr(key_name));
+           unbox_ullong(send(dict, sel("count"))), found != nil ? string_cstr(found) : "nil",
+           string_cstr(key_name));
     id lookup_empty = string_from_cstr("empty"); /* +1 */
     printf("Dictionary \"empty\" value is the Null singleton: %s\n",
            yes_no(send(dict, sel("objectForKey:"), lookup_empty) == null_object()));
     printf("Dictionary description: %s\n", string_cstr(send(dict, sel("description"))));
     id all_keys = send(dict, sel("allKeys")); /* +0 autoreleased Array of retained keys */
-    printf("Dictionary allKeys count=%llu: %s\n",
-           unbox_ullong(send(all_keys, sel("count"))),
+    printf("Dictionary allKeys count=%llu: %s\n", unbox_ullong(send(all_keys, sel("count"))),
            string_cstr(send(all_keys, sel("description"))));
     printf("Null description: %s\n", string_cstr(send(null_object(), sel("description"))));
     send(key_name, sel("release"));
@@ -368,8 +365,7 @@ int main(void) {
     send(temp, sel("autorelease")); /* now owned by the inner pool */
     printf("draining inner pool (Temp's dealloc should print next)...\n");
     send(inner, sel("drain")); /* Temp's -dealloc -> super -> Object slot cleanup */
-    printf("inner pool drained; Alice is still alive: %s\n",
-           string_cstr(send(alice, sel("name"))));
+    printf("inner pool drained; Alice is still alive: %s\n", string_cstr(send(alice, sel("name"))));
 
     /* --------------------------------------------------------------------- */
     print_section("9. Cleanup: release Alice, then drain the outer pool");

@@ -70,8 +70,8 @@ cmake --build build-release
 #include <oop/oop.h>
 #include <stdio.h>
 
-static id Person_greet(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd; (void)args; (void)argc;
+static id Person_greet(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd; (void)args; (void)argc;
     id name = send(self, sel("name"));          /* getter：借出的 String */
     id out = string_from_cstr("Hello, ");        /* +1，归本方法所有 */
     id mark = string_from_cstr("!");             /* +1 */
@@ -110,7 +110,7 @@ int main(void) {
 
 1. `class_create(name, superclass)` 创建类及其元类。
 2. 定型前调用 `class_addProperty(cls, name, attrs)` 添加字段：分配存储槽，生成名为 `name` 的 getter 和名为 `setName:` 的 setter，并作为普通 `Method` 对象注册。`attrs` 必须是 `OOP_PROP_STRONG`、`OOP_PROP_WEAK`、`OOP_PROP_COPY`、`OOP_PROP_ASSIGN` 之一。
-3. `class_addMethod` / `class_addClassMethod` / `class_replaceMethod` 安装方法。方法实现的签名统一为 `id (*)(id self, Method _cmd, const id *args, size_t argc)`。
+3. `class_addMethod` / `class_addClassMethod` / `class_replaceMethod` 安装方法。方法实现的签名统一为 `id (*)(id self, Method cmd, const id *args, size_t argc)`。
 4. `class_finalize(cls)` 计算实例布局，并检查抽象类的具体子类是否实现了必须的选择器。对未定型的类调用 `alloc` 会自动触发定型。
 
 定型后不能再加字段，但方法仍可新增或替换，已有实例立即生效。运行时没有方法缓存，每次查找都沿类（或元类）链线性进行。
@@ -143,6 +143,6 @@ int main(void) {
 
 - **第一版范围**：单线程运行时（无原子操作、无锁）；只用 C11 标准库；不用编译器扩展或平台 API；无第三方依赖。
 - **明确的非目标**：异常、动态方法解析/转发、ARC、不可变/可变两套容器、Unicode 码点或字素簇索引（String 是末尾带 NUL 的字节串，UTF-8 原样透传）、语法宏或声明式类定义表。
-- **手动内存管理**：强引用环会泄漏，需要用 weak 字段或手动断开。`Property` 中的 strong/copy 字段由 `Object` 的 `dealloc` 自动释放；自定义 `dealloc` 必须调用父类（`sendSuper(self, _cmd, sel("dealloc"))`）。
+- **手动内存管理**：强引用环会泄漏，需要用 weak 字段或手动断开。`Property` 中的 strong/copy 字段由 `Object` 的 `dealloc` 自动释放；自定义 `dealloc` 必须调用父类（`sendSuper(self, cmd, sel("dealloc"))`）。
 - **重入语义**：`Array`/`Dictionary` 会调用用户回调的只读操作（`isEqual:`、`hash`、`description`、`copy`）先对元素/条目做带 retain 的快照，因此回调中可以安全地修改容器，结果反映调用开始时的状态。Dictionary 的查找/修改类方法若在键回调期间检测到同一字典被重入修改，会以 `oop:` 诊断明确中止。
 - **文档语言**：设计文档和实现计划使用中文；代码和标识符使用英文。`README_zh.md` 是本文档的中文版。

@@ -2,13 +2,16 @@
 #include "test_harness.h"
 #include <limits.h>
 
-static id make_pool(void) { return send(send(AutoreleasePool, sel("alloc")), sel("init")); }
+static id make_pool(void) {
+    return send(send(AutoreleasePool, sel("alloc")), sel("init"));
+}
 
 static void test_object_default_methods(void) {
     oop_runtime_init();
     id pool = make_pool();
     Class k = class_create("T4Obj", Object);
-    id o = send(k, sel("new")); id o2 = send(k, sel("new"));
+    id o = send(k, sel("new"));
+    id o2 = send(k, sel("new"));
     TEST_ASSERT(unbox_bool(send(o, sel("isEqual:"), o)));
     TEST_ASSERT(!unbox_bool(send(o, sel("isEqual:"), o2)));
     TEST_ASSERT(!unbox_bool(send(o, sel("isEqual:"), nil)));
@@ -26,7 +29,9 @@ static void test_object_default_methods(void) {
     send(o, sel("release"));
     TEST_ASSERT(unbox_ullong(send(o, sel("hash"))) == unbox_ullong(send(o, sel("hash"))));
     TEST_ASSERT(unbox_ullong(send(Object, sel("retainCount"))) == ULLONG_MAX);
-    send(o2, sel("release")); send(o, sel("release")); send(pool, sel("drain"));
+    send(o2, sel("release"));
+    send(o, sel("release"));
+    send(pool, sel("drain"));
 }
 static void test_abort_object_copy_default(void) {
     oop_runtime_init();

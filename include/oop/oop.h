@@ -11,26 +11,26 @@ typedef id Class;
 typedef id SEL;
 typedef id Method;
 typedef id Property;
-typedef id (*IMP)(id self, Method _cmd, const id *args, size_t argc);
+typedef id (*IMP)(id self, Method cmd, const id *args, size_t argc);
 
 #define nil ((id)0)
 
 /* Ownership flags for methods. */
-#define OOP_OWNERSHIP_AUTO      (-1)
-#define OOP_RETURNS_NOT_OWNED   0
-#define OOP_RETURNS_OWNED       1
+#define OOP_OWNERSHIP_AUTO    (-1)
+#define OOP_RETURNS_NOT_OWNED 0
+#define OOP_RETURNS_OWNED     1
 
 /* Property attributes. Exactly one bit must be set. */
 enum {
     OOP_PROP_STRONG = 1u << 0,
-    OOP_PROP_WEAK   = 1u << 1,
-    OOP_PROP_COPY   = 1u << 2,
+    OOP_PROP_WEAK = 1u << 1,
+    OOP_PROP_COPY = 1u << 2,
     OOP_PROP_ASSIGN = 1u << 3
 };
 
 /* Built-in class objects. */
-extern Class Object, ObjectMeta, Value, Number, Pointer, Null, String, Array,
-             Dictionary, AutoreleasePool, SelectorClass, MethodClass, PropertyClass;
+extern Class Object, ObjectMeta, Value, Number, Pointer, Null, String, Array, Dictionary,
+    AutoreleasePool, SelectorClass, MethodClass, PropertyClass;
 
 /* Startup */
 void oop_runtime_init(void);
@@ -75,7 +75,7 @@ Method property_getSetter(Property p);
 
 /* Dispatch */
 id send(id receiver, SEL name, ...);
-id sendSuper(id receiver, Method _cmd, SEL name, ...);
+id sendSuper(id receiver, Method cmd, SEL name, ...);
 
 /* Number boxing / unboxing */
 id box_bool(bool v);

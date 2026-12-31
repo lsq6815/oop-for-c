@@ -124,8 +124,7 @@ int main(int argc, char **argv) {
         total_seconds += elapsed;
 
         if (machine) {
-            fputs(oop_test_failures == 0 ? "OOP_TEST_PASS\t" : "OOP_TEST_FAIL\t",
-                  stdout);
+            fputs(oop_test_failures == 0 ? "OOP_TEST_PASS\t" : "OOP_TEST_FAIL\t", stdout);
             emit_test_field(tests[i].name);
             printf("\t%llu\n", (unsigned long long)seconds_to_ns(elapsed));
             fflush(stdout);
@@ -148,8 +147,8 @@ int main(int argc, char **argv) {
         printf("OOP_TEST_SUMMARY\t%d\t%d\t%d\t%llu\n", count, passed, failed,
                (unsigned long long)seconds_to_ns(total_seconds));
     } else {
-        printf("\nSummary: %d passed, %d failed, %d total in %.3fs\n",
-               passed, failed, count, total_seconds);
+        printf("\nSummary: %d passed, %d failed, %d total in %.3fs\n", passed, failed, count,
+               total_seconds);
     }
     fflush(stdout);
     return failed != 0 ? 1 : 0;

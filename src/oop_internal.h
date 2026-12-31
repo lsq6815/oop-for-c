@@ -69,11 +69,7 @@ struct oop_property {
 };
 
 /* Number representation. */
-enum {
-    OOP_NUMBER_SIGNED = 0,
-    OOP_NUMBER_UNSIGNED = 1,
-    OOP_NUMBER_DOUBLE = 2
-};
+enum { OOP_NUMBER_SIGNED = 0, OOP_NUMBER_UNSIGNED = 1, OOP_NUMBER_DOUBLE = 2 };
 
 struct oop_number {
     struct oop_object base;
@@ -137,8 +133,8 @@ void oop_autorelease_add(id obj);
 id oop_autorelease_return(id obj);
 
 /* Property accessors (installed by class_addProperty). */
-id oop_property_get_imp(id self, Method _cmd, const id *args, size_t argc);
-id oop_property_set_imp(id self, Method _cmd, const id *args, size_t argc);
+id oop_property_get_imp(id self, Method cmd, const id *args, size_t argc);
+id oop_property_set_imp(id self, Method cmd, const id *args, size_t argc);
 
 /* Weak slots. */
 id oop_weak_load(id *slot);

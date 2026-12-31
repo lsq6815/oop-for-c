@@ -22,8 +22,7 @@ typedef void (*OopBenchFn)(uint64_t iterations, uint64_t *sink);
 /* Return 1 on success, 0 on failure.  Called once before timing. */
 typedef int (*OopBenchVerifyFn)(void);
 
-void oop_bench_add(OopBenchGroup group, const char *name,
-                   uint64_t ops_per_iteration, OopBenchFn fn,
+void oop_bench_add(OopBenchGroup group, const char *name, uint64_t ops_per_iteration, OopBenchFn fn,
                    OopBenchVerifyFn verify);
 
 void oop_bench_register_core(void);

@@ -17,9 +17,9 @@
 
 static int g_runtime_ready;
 static Class g_runtime_class;
-static id g_runtime_obj;      /* +1, persistent */
-static id g_runtime_val;      /* +1, persistent, initially in g_runtime_obj's value slot */
-static id g_runtime_val_alt;  /* +1, persistent, used to force setter retain/release */
+static id g_runtime_obj;     /* +1, persistent */
+static id g_runtime_val;     /* +1, persistent, initially in g_runtime_obj's value slot */
+static id g_runtime_val_alt; /* +1, persistent, used to force setter retain/release */
 
 static SEL g_sel_peek;
 static SEL g_sel_echo;
@@ -37,16 +37,16 @@ static SEL g_sel_hit;
 /* User-class methods                                                        */
 /* ------------------------------------------------------------------------- */
 
-static id bench_peek(id self, Method _cmd, const id *args, size_t argc) {
-    (void)_cmd;
+static id bench_peek(id self, Method cmd, const id *args, size_t argc) {
+    (void)cmd;
     (void)args;
     (void)argc;
     return self; /* borrowed self */
 }
 
-static id bench_echo(id self, Method _cmd, const id *args, size_t argc) {
+static id bench_echo(id self, Method cmd, const id *args, size_t argc) {
     (void)self;
-    (void)_cmd;
+    (void)cmd;
     if (argc != 1) return nil;
     return args[0]; /* borrowed argument */
 }
@@ -267,8 +267,7 @@ static int verify_retain_release(void) {
     send(g_runtime_obj, g_sel_release);
     unsigned long long after = unbox_ullong(send(g_runtime_obj, sel("retainCount")));
 
-    int ok = (retained == g_runtime_obj) && (during == before + 1) &&
-             (after == before);
+    int ok = (retained == g_runtime_obj) && (during == before + 1) && (after == before);
 
     send(pool, g_sel_drain);
     return ok;
@@ -365,22 +364,22 @@ static int verify_method_lookup(void) {
 void oop_bench_register_runtime(void) {
     bench_runtime_ensure();
 
-    oop_bench_add(OOP_BENCH_GROUP_RUNTIME, "send: no-arg method", 1,
-                  bench_send_noarg, verify_send_noarg);
-    oop_bench_add(OOP_BENCH_GROUP_RUNTIME, "send: one-arg method", 1,
-                  bench_send_onearg, verify_send_onearg);
-    oop_bench_add(OOP_BENCH_GROUP_RUNTIME, "property getter via send", 1,
-                  bench_property_getter, verify_property_getter);
-    oop_bench_add(OOP_BENCH_GROUP_RUNTIME, "property setter via send", 1,
-                  bench_property_setter, verify_property_setter);
-    oop_bench_add(OOP_BENCH_GROUP_RUNTIME, "alloc + init + release", 1,
-                  bench_alloc_init_release, verify_alloc_init_release);
-    oop_bench_add(OOP_BENCH_GROUP_RUNTIME, "retain + release", 1,
-                  bench_retain_release, verify_retain_release);
+    oop_bench_add(OOP_BENCH_GROUP_RUNTIME, "send: no-arg method", 1, bench_send_noarg,
+                  verify_send_noarg);
+    oop_bench_add(OOP_BENCH_GROUP_RUNTIME, "send: one-arg method", 1, bench_send_onearg,
+                  verify_send_onearg);
+    oop_bench_add(OOP_BENCH_GROUP_RUNTIME, "property getter via send", 1, bench_property_getter,
+                  verify_property_getter);
+    oop_bench_add(OOP_BENCH_GROUP_RUNTIME, "property setter via send", 1, bench_property_setter,
+                  verify_property_setter);
+    oop_bench_add(OOP_BENCH_GROUP_RUNTIME, "alloc + init + release", 1, bench_alloc_init_release,
+                  verify_alloc_init_release);
+    oop_bench_add(OOP_BENCH_GROUP_RUNTIME, "retain + release", 1, bench_retain_release,
+                  verify_retain_release);
     oop_bench_add(OOP_BENCH_GROUP_RUNTIME, "AutoreleasePool + autorelease + drain", 1,
                   bench_autorelease_pool, verify_autorelease_pool);
-    oop_bench_add(OOP_BENCH_GROUP_RUNTIME, "sel_registerName hit", 1,
-                  bench_sel_register_hit, verify_sel_register_hit);
+    oop_bench_add(OOP_BENCH_GROUP_RUNTIME, "sel_registerName hit", 1, bench_sel_register_hit,
+                  verify_sel_register_hit);
     oop_bench_add(OOP_BENCH_GROUP_RUNTIME, "class_getMethodImplementation lookup", 1,
                   bench_method_lookup, verify_method_lookup);
 }

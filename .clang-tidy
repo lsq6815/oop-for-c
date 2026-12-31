@@ -1,0 +1,22 @@
+# Rationale for disabled checks:
+# - bugprone-signed-bitwise: flag bitmasks mix signed/unsigned constants idiomatically.
+# - bugprone-easily-swappable-parameters: every IMP shares (id, Method, const id *, size_t).
+# - bugprone-multi-level-implicit-pointer-conversion: weak slots intentionally store weak_link*
+#   inside id-sized storage slots (see design section 6.1).
+# - clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling: recommends Annex K
+#   *_s functions (memcpy_s/fprintf_s) that MinGW's C11 CRT does not reliably provide.
+# - cert-err33-c: diagnostic fprintf/stdout return values are intentionally not consumed.
+Checks: >-
+  -*,
+  clang-analyzer-*,
+  bugprone-*,
+  cert-*,
+  portability-*,
+  performance-*,
+  -bugprone-signed-bitwise,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-multi-level-implicit-pointer-conversion,
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
+  -cert-err33-c
+HeaderFilterRegex: '(^|[/\\])(src|include|tests|bench|examples)[/\\].*$'
+WarningsAsErrors: '*'

@@ -1,6 +1,8 @@
 build/
 .worktrees/
 .superpowers/
+Testing/
+.oop_abort_child.log
 *.exe
 *.obj
 *.o

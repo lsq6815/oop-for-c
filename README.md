@@ -1,0 +1,111 @@
+# OOP for C
+
+A pure-C, pure-runtime object system built as a learning project. Everything about the object model — classes, metaclasses, methods, fields/properties, message dispatch, and manual reference counting — is constructed and operated at runtime in ISO C11. User code never writes structs or vtables to define a class; classes are assembled through runtime primitives.
+
+中文文档见 [README_zh.md](README_zh.md)。
+
+## Features
+
+- **Self-consistent object model.** Every object has a class; every class is an object and an instance of its metaclass. The full `isa` / `superclass` graph is present (`Object` → `ObjectMeta`, metaclass chains, root metaclass whose superclass is the root class), with instance methods, class methods and `sendSuper`.
+- **Runtime-built classes.** `class_create`, `class_addProperty`, `class_addMethod`, `class_addClassMethod`, `class_replaceMethod` and `class_finalize`. A class is finalized before instantiation: its instance size and property offsets are computed, and abstract-class requirements are checked. Fields can only be added before finalization; methods can be added or replaced at any time and take effect immediately.
+- **Methods and fields are runtime objects.** `Selector`, `Method` and `Property` are objects with their own classes. A `Property` *is* the field: it holds the attributes, storage offset, and the generated getter/setter `Method` objects. There is no separate ivar object and no direct field access; getters and setters are ordinary methods invoked through `send`.
+- **One messaging entry point.** `send(receiver, selector, ...)` accepts and returns objects only. Primitive C values are boxed and unboxed manually with `box_*` / `unbox_*` (Number), `box_ptr` / `unbox_ptr` (Pointer), and `string_from_*` (String).
+- **Complete manual reference counting.** `retain` / `release` / `autorelease`, `retainCount`, nested `AutoreleasePool`s, strong / weak / copy / assign property attributes, zeroing weak references, and ownership conventions for returned objects. `alloc` / `new` / `copy` / `mutableCopy` methods return +1 by default; every other method returns +0. The resolved ownership flag is stored on each `Method` object and can be overridden at registration.
+- **Base library.** `Object`, `ObjectMeta`, abstract `Value`, `Number`, `Pointer`, `Null` (boxes `nil` for containers), `String`, `Array`, `Dictionary`, `AutoreleasePool`, plus the internal descriptor classes `Selector`, `Method`, `Property`.
+- **Fail fast.** Invalid runtime usage prints an `oop: ...` diagnostic to `stderr` and calls `abort()`. Sending to `nil` returns `nil`; an unrecognized selector aborts.
+
+## Quick start
+
+Requirements: an ISO C11 compiler (tested with GCC 15.2 on Windows/MinGW), CMake 3.20+, and optionally Ninja.
+
+```sh
+cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_BUILD_TYPE=Debug
+cmake --build build
+ctest --test-dir build --output-on-failure
+./build/oop_demo.exe      # Windows; on POSIX: ./build/oop_demo
+```
+
+If Ninja is not installed, omit `-G Ninja -DCMAKE_C_COMPILER=gcc` and use your default CMake generator. All project targets compile as C11 with `-Wall -Wextra -Wpedantic -Werror` and compiler extensions disabled.
+
+`oop_demo` is a guided tour: it assembles an `Animal` / `Person` hierarchy at runtime, shows strong/weak/copy properties, `sendSuper`, class methods and metaclasses, weak references becoming `nil`, boxing, containers, nested autorelease pools, and deallocation order.
+
+## A tiny example
+
+```c
+#include <oop/oop.h>
+#include <stdio.h>
+
+static id Person_greet(id self, Method _cmd, const id *args, size_t argc) {
+    (void)_cmd; (void)args; (void)argc;
+    id name = send(self, sel("name"));          /* getter: borrowed String */
+    id out = string_from_cstr("Hello, ");        /* +1 owned by this method */
+    id mark = string_from_cstr("!");             /* +1 */
+    send(out, sel("appendString:"), name);
+    send(out, sel("appendString:"), mark);
+    send(mark, sel("release"));                  /* release our own +1 */
+    return send(out, sel("autorelease"));        /* return +0 */
+}
+
+int main(void) {
+    oop_runtime_init();
+    id pool = send(send(AutoreleasePool, sel("alloc")), sel("init"));
+
+    Class Person = class_create("Person", Object);
+    class_addProperty(Person, "name", OOP_PROP_STRONG); /* creates name / setName: */
+    class_addMethod(Person, sel("greet"), Person_greet, OOP_OWNERSHIP_AUTO);
+    class_finalize(Person);
+
+    id p = send(Person, sel("new"));             /* +1 */
+    id alice = string_from_cstr("Alice");        /* +1 */
+    send(p, sel("setName:"), alice);             /* setter retains its own reference */
+    send(alice, sel("release"));                 /* caller still releases its +1 */
+
+    id msg = send(p, sel("greet"));              /* +0, autoreleased */
+    printf("%s\n", string_cstr(msg));
+
+    send(p, sel("release"));
+    send(pool, sel("drain"));
+    return 0;
+}
+```
+
+For the complete picture see [examples/person_demo.c](examples/person_demo.c).
+
+## How classes are assembled
+
+1. `class_create(name, superclass)` creates the class and its metaclass.
+2. Before finalization, `class_addProperty(cls, name, attrs)` adds a field. It allocates a storage slot, generates a getter named `name` and a setter named `setName:`, and registers them as ordinary `Method` objects. `attrs` is exactly one of `OOP_PROP_STRONG`, `OOP_PROP_WEAK`, `OOP_PROP_COPY`, `OOP_PROP_ASSIGN`.
+3. `class_addMethod` / `class_addClassMethod` / `class_replaceMethod` install methods. A method implementation always has the signature `id (*)(id self, Method _cmd, const id *args, size_t argc)`.
+4. `class_finalize(cls)` computes the instance layout and checks that concrete subclasses of an abstract class implement its required selectors. Calling `alloc` on an unfinalized class auto-finalizes it.
+
+After finalization no more fields can be added, but methods can still be added or replaced and existing instances see the change immediately. There is no method cache; lookup walks the class (or metaclass) chain every time.
+
+## Runtime rules worth knowing
+
+- **Objects only.** `send` arguments and return values are objects (`id` or a typedef alias). Method arity comes from the selector's colon count (`setName:` takes one argument, `setObject:forKey:` takes two). Primitive values are boxed manually.
+- **Ownership.** Methods whose selector's first word is exactly `alloc`, `new`, `copy` or `mutableCopy` return +1 (the caller owns a reference). All other methods return +0 (borrowed or autoreleased). `box_*`, `string_from_*`, `copied` containers and `alloc`/`new` produce +1 objects. Passing a +1 object to a setter or container does not transfer that +1: the callee retains or copies for itself, and the caller still releases its own reference.
+- **Autorelease pools.** Methods that create and return +0 objects (for example `isEqual:`, `hash`, `description`, `allKeys`) autorelease their result; an active `AutoreleasePool` is required. Pools nest and drain LIFO. A pool must be created with `alloc` + `init` (or `new`) and ended with `drain`, which also releases the pool itself.
+- **Weak references.** `weak` is a property attribute: the setter does not retain, and the field becomes `nil` when the target is deallocated. A holder's `dealloc` unlinks its weak slots.
+- **Failures.** Unrecognized selectors, invalid property/method operations, out-of-range indices, wrong argument types, over-release, and misuse of pools abort with an `oop:` diagnostic. There are no exceptions and no returning error codes.
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `include/oop/oop.h` | The only public header: types, class globals, runtime API, boxing and string entry points |
+| `src/` | Runtime and base classes (`runtime.c`, `send.c`, `object.c`, `autorelease_pool.c`, `boxing.c`, `number.c`, `pointer.c`, `null.c`, `string.c`, `array.c`, `dictionary.c`) plus private `oop_internal.h` |
+| `tests/` | Self-written test harness and 100+ test cases, including abort-in-subprocess cases and an independent black-box QA suite |
+| `examples/person_demo.c` | Complete end-to-end demo using only the public header |
+| `docs/superpowers/specs/2026-12-31-oop-c-runtime-design.md` | Full design document (Chinese) |
+| `docs/superpowers/plans/2026-12-31-oop-c-runtime.md` | Implementation plan and task rationale (Chinese) |
+| `CMakeLists.txt` | Builds `oop`, `oop_tests` and `oop_demo` |
+| `AGENTS.md` | Working rules for coding agents in this repository |
+| `README_zh.md` | Chinese README |
+
+## Design notes and limitations
+
+- **Scope of this first version:** single-threaded runtime (no atomics or locks), C11 standard library only, no compiler extensions or platform APIs, no third-party dependencies.
+- **Deliberate non-goals:** exceptions, dynamic method resolution/forwarding, ARC, immutable/mutable container pairs, Unicode code-point or grapheme indexing (String is a byte string with a trailing NUL; UTF-8 passes through unchanged), syntax macros or declarative class tables.
+- **Memory management is manual.** Reference cycles leak unless broken with a weak field or manual unlinking. `Property` fields with `strong`/`copy` are released automatically by `Object`'s `dealloc`; custom `dealloc` implementations must call `super` (`sendSuper(self, _cmd, sel("dealloc"))`).
+- **Reentrancy.** Read-only `Array`/`Dictionary` operations that invoke user callbacks (`isEqual:`, `hash`, `description`, `copy`) take retained snapshots first, so callbacks may safely mutate the container; the result reflects the state at call start. Dictionary lookup/mutation callbacks that reentrantly mutate the same dictionary are detected and fail fast with an `oop:` abort.
+- **Documentation language.** The design and plan documents are in Chinese; code and identifiers are English. `README_zh.md` is the Chinese counterpart of this file.

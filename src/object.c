@@ -1,6 +1,7 @@
 #include "oop_internal.h"
 #include <limits.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 
 id oop_alloc_raw(Class cls) {
@@ -173,6 +174,15 @@ static id obj_copy(id self, Method _cmd, const id *args, size_t argc) {
     oop_fatal("copy not supported by class \"%s\"", class_getName(object_getClass(self)));
 }
 
+static id obj_description(id self, Method _cmd, const id *args, size_t argc) {
+    (void)_cmd; (void)args; (void)argc;
+    char buf[128];
+    snprintf(buf, sizeof buf, "<%s: 0x%llx>",
+             class_getName(object_getClass(self)),
+             (unsigned long long)(uintptr_t)self);
+    return oop_autorelease_return(string_from_cstr(buf));
+}
+
 void oop_object_install(void) {
     class_addMethod(ObjectMeta, sel("alloc"), obj_alloc, OOP_OWNERSHIP_AUTO);
     class_addMethod(ObjectMeta, sel("new"), obj_new, OOP_OWNERSHIP_AUTO);
@@ -193,4 +203,5 @@ void oop_object_install(void) {
     class_addMethod(Object, sel("isMemberOf:"), obj_is_member_of, OOP_OWNERSHIP_AUTO);
     class_addMethod(Object, sel("respondsToSelector:"), obj_responds_to_selector, OOP_OWNERSHIP_AUTO);
     class_addMethod(Object, sel("copy"), obj_copy, OOP_OWNERSHIP_AUTO);
+    class_addMethod(Object, sel("description"), obj_description, OOP_OWNERSHIP_AUTO);
 }

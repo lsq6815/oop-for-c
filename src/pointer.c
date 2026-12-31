@@ -1,4 +1,5 @@
 #include "oop_internal.h"
+#include <stdio.h>
 
 static id pointer_is_equal(id self, Method _cmd, const id *args, size_t argc) {
     (void)_cmd; (void)argc;
@@ -24,10 +25,19 @@ static id pointer_copy(id self, Method _cmd, const id *args, size_t argc) {
     return self;
 }
 
+static id pointer_description(id self, Method _cmd, const id *args, size_t argc) {
+    (void)_cmd; (void)args; (void)argc;
+    const struct oop_pointer *p = (const struct oop_pointer *)self;
+    char buf[32];
+    snprintf(buf, sizeof buf, "0x%llx", (unsigned long long)(uintptr_t)p->value);
+    return oop_autorelease_return(string_from_cstr(buf));
+}
+
 void oop_pointer_install(void) {
     ((struct oop_class *)Pointer)->instance_size = sizeof(struct oop_pointer);
     class_addMethod(Pointer, sel("isEqual:"), pointer_is_equal, OOP_OWNERSHIP_AUTO);
     class_addMethod(Pointer, sel("hash"), pointer_hash, OOP_OWNERSHIP_AUTO);
     class_addMethod(Pointer, sel("copy"), pointer_copy, OOP_OWNERSHIP_AUTO);
+    class_addMethod(Pointer, sel("description"), pointer_description, OOP_OWNERSHIP_AUTO);
     oop_finalize_builtin(Pointer);
 }

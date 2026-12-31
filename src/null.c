@@ -19,6 +19,11 @@ static id null_copy(id self, Method _cmd, const id *args, size_t argc) {
     return self;
 }
 
+static id null_description(id self, Method _cmd, const id *args, size_t argc) {
+    (void)self; (void)_cmd; (void)args; (void)argc;
+    return oop_autorelease_return(string_from_cstr("<Null>"));
+}
+
 static id null_class_null(id self, Method _cmd, const id *args, size_t argc) {
     (void)self; (void)_cmd; (void)args; (void)argc;
     return g_null;
@@ -29,6 +34,7 @@ void oop_null_install(void) {
     class_addMethod(Null, sel("isEqual:"), null_is_equal, OOP_OWNERSHIP_AUTO);
     class_addMethod(Null, sel("hash"), null_hash, OOP_OWNERSHIP_AUTO);
     class_addMethod(Null, sel("copy"), null_copy, OOP_OWNERSHIP_AUTO);
+    class_addMethod(Null, sel("description"), null_description, OOP_OWNERSHIP_AUTO);
     class_addClassMethod(Null, sel("null"), null_class_null, OOP_OWNERSHIP_AUTO);
     oop_finalize_builtin(Null);
 

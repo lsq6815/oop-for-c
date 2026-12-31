@@ -151,6 +151,15 @@ void oop_runtime_init(void) {
     ((struct oop_class *)MethodClass)->class_flags |= OOP_CLASS_INTERNAL | OOP_CLASS_FINALIZED;
     ((struct oop_class *)PropertyClass)->class_flags |= OOP_CLASS_INTERNAL | OOP_CLASS_FINALIZED;
 
+    SEL *value_required = calloc(5, sizeof(SEL));
+    if (!value_required) oop_fatal("out of memory");
+    value_required[0] = sel("isEqual:");
+    value_required[1] = sel("hash");
+    value_required[2] = sel("copy");
+    value_required[3] = sel("description");
+    value_required[4] = nil;
+    ((struct oop_class *)Value)->required_selectors = value_required;
+
     oop_object_install();
     oop_autorelease_pool_install();
     oop_number_install();
@@ -219,6 +228,32 @@ Class class_create(const char *name, Class superclass) {
     return create_class_pair(name, superclass);
 }
 
+static struct oop_method *find_own_method(Class cls, SEL name);
+
+static void oop_check_required(Class cls) {
+    struct oop_class *c = (struct oop_class *)cls;
+    for (Class anc = c->superclass; anc != nil;
+         anc = ((struct oop_class *)anc)->superclass) {
+        struct oop_class *a = (struct oop_class *)anc;
+        if (!(a->class_flags & OOP_CLASS_ABSTRACT)) continue;
+        if (a->required_selectors == NULL) continue;
+        for (SEL *req = a->required_selectors; *req != nil; req++) {
+            int found = 0;
+            for (Class from = cls; from != nil && from != anc;
+                 from = ((struct oop_class *)from)->superclass) {
+                if (find_own_method(from, *req) != NULL) {
+                    found = 1;
+                    break;
+                }
+            }
+            if (!found) {
+                oop_fatal("class \"%s\" does not implement required selector \"%s\" of abstract class \"%s\"",
+                          c->name, sel_getName(*req), a->name);
+            }
+        }
+    }
+}
+
 void class_finalize(Class cls) {
     oop_ensure_init();
     require_class(cls, "class_finalize");
@@ -234,11 +269,13 @@ void class_finalize(Class cls) {
     }
     size_t size = c->superclass != nil ? ((struct oop_class *)c->superclass)->instance_size : 0;
     c->instance_size = size;
+    oop_check_required(cls);
     c->class_flags |= OOP_CLASS_FINALIZED;
 }
 
 void oop_finalize_builtin(Class cls) {
     require_class(cls, "oop_finalize_builtin");
+    oop_check_required(cls);
     ((struct oop_class *)cls)->class_flags |= OOP_CLASS_FINALIZED;
 }
 

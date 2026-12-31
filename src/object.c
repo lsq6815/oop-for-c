@@ -22,9 +22,55 @@ void oop_retain_raw(id obj) {
     o->refcount++;
 }
 
-/* Weak link support arrives in task 9; until then no weak links exist. */
+/* Weak links */
+
+static void weak_link_unlink(struct oop_weak_link *link, id target) {
+    struct oop_object *t = (struct oop_object *)target;
+    if (link->prev != NULL) link->prev->next = link->next;
+    else t->weak_targets = link->next;
+    if (link->next != NULL) link->next->prev = link->prev;
+    link->prev = NULL;
+    link->next = NULL;
+}
+
+id oop_weak_load(id *slot) {
+    struct oop_weak_link *link = (struct oop_weak_link *)*slot;
+    return link != NULL ? link->target : nil;
+}
+
+void oop_weak_store(id *slot, id new_target) {
+    struct oop_weak_link *old_link = (struct oop_weak_link *)*slot;
+    id old_target = old_link != NULL ? old_link->target : nil;
+    if (old_target == new_target) return;
+    if (old_link != NULL) {
+        if (old_link->target != nil) weak_link_unlink(old_link, old_link->target);
+        free(old_link);
+        *slot = nil;
+    }
+    if (new_target != nil) {
+        struct oop_weak_link *link = malloc(sizeof(*link));
+        if (!link) oop_fatal("out of memory");
+        struct oop_object *t = (struct oop_object *)new_target;
+        link->target = new_target;
+        link->prev = NULL;
+        link->next = t->weak_targets;
+        if (t->weak_targets != NULL) t->weak_targets->prev = link;
+        t->weak_targets = link;
+        *slot = (id)link;
+    }
+}
+
 static void zero_weak_targets(id obj) {
-    (void)obj;
+    struct oop_object *o = (struct oop_object *)obj;
+    struct oop_weak_link *link = o->weak_targets;
+    while (link != NULL) {
+        struct oop_weak_link *next = link->next;
+        link->target = nil;
+        link->prev = NULL;
+        link->next = NULL;
+        link = next;
+    }
+    o->weak_targets = NULL;
 }
 
 void oop_release_raw(id obj) {
@@ -81,10 +127,94 @@ static id obj_init(id self, Method _cmd, const id *args, size_t argc) {
     return self;
 }
 
+/* Property accessors */
+
+id oop_property_get_imp(id self, Method _cmd, const id *args, size_t argc) {
+    (void)args;
+    if (argc != 0) oop_fatal("property getter expects 0 arguments");
+    struct oop_method *m = (struct oop_method *)_cmd;
+    if (m->property == nil) oop_fatal("property getter has no Property metadata");
+    struct oop_property *p = (struct oop_property *)m->property;
+    id *slot = (id *)(void *)((char *)self + p->offset);
+    if (p->attrs == OOP_PROP_WEAK) return oop_weak_load(slot);
+    return *slot;
+}
+
+id oop_property_set_imp(id self, Method _cmd, const id *args, size_t argc) {
+    if (argc != 1) oop_fatal("property setter expects 1 argument");
+    struct oop_method *m = (struct oop_method *)_cmd;
+    if (m->property == nil) oop_fatal("property setter has no Property metadata");
+    struct oop_property *p = (struct oop_property *)m->property;
+    id *slot = (id *)(void *)((char *)self + p->offset);
+    id new_value = args[0];
+    switch (p->attrs) {
+    case OOP_PROP_WEAK: {
+        id old_target = oop_weak_load(slot);
+        if (old_target == new_value) return nil;
+        oop_weak_store(slot, new_value);
+        return nil;
+    }
+    case OOP_PROP_STRONG:
+        if (*slot == new_value) return nil;
+        oop_retain_raw(new_value);
+        {
+            id old_value = *slot;
+            *slot = new_value;
+            oop_release_raw(old_value);
+        }
+        return nil;
+    case OOP_PROP_COPY:
+        if (*slot == new_value) return nil;
+        {
+            id copied = send(new_value, sel("copy"));
+            id old_value = *slot;
+            *slot = copied;
+            oop_release_raw(old_value);
+        }
+        return nil;
+    case OOP_PROP_ASSIGN:
+        *slot = new_value;
+        return nil;
+    default:
+        oop_fatal("property \"%s\" has invalid attributes", p->name);
+    }
+}
+
 static id obj_dealloc(id self, Method _cmd, const id *args, size_t argc) {
     (void)_cmd; (void)args; (void)argc;
     if (((struct oop_object *)self)->flags & OOP_OBJ_IMMORTAL) {
         oop_fatal("dealloc sent to an immortal object");
+    }
+    for (Class c = object_getClass(self); c != nil;
+         c = ((struct oop_class *)c)->superclass) {
+        for (Property prop = ((struct oop_class *)c)->properties; prop != nil;
+             prop = ((struct oop_property *)prop)->next) {
+            struct oop_property *p = (struct oop_property *)prop;
+            id *slot = (id *)(void *)((char *)self + p->offset);
+            switch (p->attrs) {
+            case OOP_PROP_STRONG:
+            case OOP_PROP_COPY: {
+                id value = *slot;
+                *slot = nil;
+                oop_release_raw(value);
+                break;
+            }
+            case OOP_PROP_WEAK: {
+                struct oop_weak_link *link = (struct oop_weak_link *)*slot;
+                if (link != NULL) {
+                    if (link->target != nil) weak_link_unlink(link, link->target);
+                    free(link);
+                    *slot = nil;
+                }
+                break;
+            }
+            case OOP_PROP_ASSIGN:
+                *slot = nil;
+                break;
+            default:
+                break;
+            }
+        }
     }
     free(self);
     return nil;

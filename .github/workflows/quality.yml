@@ -13,8 +13,8 @@ jobs:
       CLANG_FORMAT: clang-format-23
       CLANG_TIDY: clang-tidy-23
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.x'
       - name: Install LLVM 23 tooling
@@ -48,7 +48,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Prefer MSYS2 UCRT64 GCC on Windows
         if: runner.os == 'Windows'
         shell: pwsh

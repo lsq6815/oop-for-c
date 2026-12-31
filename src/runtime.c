@@ -1,0 +1,450 @@
+#include "oop_internal.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+Class Object, ObjectMeta, Value, Number, Pointer, Null, String, Array,
+    Dictionary, AutoreleasePool, SelectorClass, MethodClass, PropertyClass;
+
+static int g_state;
+
+static Class *g_classes;
+static size_t g_class_count;
+static size_t g_class_capacity;
+
+static SEL *g_selectors;
+static size_t g_selector_count;
+static size_t g_selector_capacity;
+
+_Noreturn void oop_fatal(const char *fmt, ...) {
+    va_list ap;
+    fprintf(stderr, "oop: ");
+    va_start(ap, fmt);
+    vfprintf(stderr, fmt, ap);
+    va_end(ap);
+    fprintf(stderr, "\n");
+    fflush(stderr);
+    abort();
+}
+
+char *oop_strdup(const char *s) {
+    size_t len = strlen(s) + 1;
+    char *copy = malloc(len);
+    if (!copy) oop_fatal("out of memory");
+    memcpy(copy, s, len);
+    return copy;
+}
+
+static void *xrealloc(void *ptr, size_t size) {
+    void *p = realloc(ptr, size);
+    if (!p) oop_fatal("out of memory");
+    return p;
+}
+
+static Class find_class_by_name(const char *name) {
+    for (size_t i = 0; i < g_class_count; i++) {
+        if (strcmp(((struct oop_class *)g_classes[i])->name, name) == 0) {
+            return g_classes[i];
+        }
+    }
+    return nil;
+}
+
+static void register_class(Class cls) {
+    if (g_class_count == g_class_capacity) {
+        size_t newcap = g_class_capacity ? g_class_capacity * 2 : 32;
+        g_classes = xrealloc(g_classes, newcap * sizeof(Class));
+        g_class_capacity = newcap;
+    }
+    g_classes[g_class_count++] = cls;
+}
+
+static Class new_class_raw(const char *name, Class isa, Class superclass,
+                           uint32_t flags, size_t instance_size) {
+    struct oop_class *c = calloc(1, sizeof(*c));
+    if (!c) oop_fatal("out of memory");
+    c->base.isa = isa;
+    c->base.refcount = 0;
+    c->base.flags = OOP_OBJ_IMMORTAL;
+    c->base.weak_targets = NULL;
+    c->name = oop_strdup(name);
+    c->superclass = superclass;
+    c->isa_metaclass = isa;
+    c->methods = nil;
+    c->properties = nil;
+    c->instance_size = instance_size;
+    c->class_flags = flags;
+    c->required_selectors = NULL;
+    register_class((Class)c);
+    return (Class)c;
+}
+
+static Class create_class_pair(const char *name, Class superclass) {
+    size_t len = strlen(name);
+    char *meta_name = malloc(len + sizeof("Meta"));
+    if (!meta_name) oop_fatal("out of memory");
+    memcpy(meta_name, name, len);
+    memcpy(meta_name + len, "Meta", sizeof("Meta"));
+
+    if (find_class_by_name(name) != nil) {
+        oop_fatal("class name \"%s\" already exists", name);
+    }
+    if (find_class_by_name(meta_name) != nil) {
+        oop_fatal("class name \"%s\" already exists", meta_name);
+    }
+
+    Class meta = new_class_raw(meta_name, ObjectMeta, object_getClass(superclass),
+                               OOP_CLASS_METACLASS, 0);
+    free(meta_name);
+    Class cls = new_class_raw(name, meta, superclass, 0, 0);
+    ((struct oop_class *)cls)->isa_metaclass = meta;
+    ((struct oop_class *)meta)->isa_metaclass = ObjectMeta;
+    return cls;
+}
+
+int oop_is_class_object(id obj) {
+    if (obj == nil) return 0;
+    Class isa = object_getClass(obj);
+    if (isa == nil) return 0;
+    return (((struct oop_class *)isa)->class_flags & OOP_CLASS_METACLASS) != 0;
+}
+
+static void require_class(Class cls, const char *where) {
+    if (!oop_is_class_object(cls)) {
+        oop_fatal("%s: receiver is not a class object", where);
+    }
+}
+
+void oop_ensure_init(void) {
+    if (g_state == 0) oop_runtime_init();
+}
+
+void oop_runtime_init(void) {
+    if (g_state != 0) return;
+    g_state = 1;
+
+    ObjectMeta = new_class_raw("ObjectMeta", nil, nil,
+                               OOP_CLASS_METACLASS | OOP_CLASS_FINALIZED,
+                               sizeof(struct oop_class));
+    ((struct oop_class *)ObjectMeta)->base.isa = ObjectMeta;
+    ((struct oop_class *)ObjectMeta)->isa_metaclass = ObjectMeta;
+
+    Object = new_class_raw("Object", ObjectMeta, nil, OOP_CLASS_FINALIZED,
+                           sizeof(struct oop_object));
+    ((struct oop_class *)ObjectMeta)->superclass = Object;
+
+    Value = create_class_pair("Value", Object);
+    Number = create_class_pair("Number", Value);
+    Pointer = create_class_pair("Pointer", Value);
+    Null = create_class_pair("Null", Object);
+    String = create_class_pair("String", Object);
+    Array = create_class_pair("Array", Object);
+    Dictionary = create_class_pair("Dictionary", Object);
+    AutoreleasePool = create_class_pair("AutoreleasePool", Object);
+    SelectorClass = create_class_pair("Selector", Object);
+    MethodClass = create_class_pair("Method", Object);
+    PropertyClass = create_class_pair("Property", Object);
+
+    ((struct oop_class *)Value)->class_flags |= OOP_CLASS_ABSTRACT | OOP_CLASS_FINALIZED;
+    ((struct oop_class *)Null)->class_flags |= OOP_CLASS_INTERNAL;
+    ((struct oop_class *)SelectorClass)->class_flags |= OOP_CLASS_INTERNAL | OOP_CLASS_FINALIZED;
+    ((struct oop_class *)MethodClass)->class_flags |= OOP_CLASS_INTERNAL | OOP_CLASS_FINALIZED;
+    ((struct oop_class *)PropertyClass)->class_flags |= OOP_CLASS_INTERNAL | OOP_CLASS_FINALIZED;
+
+    oop_object_install();
+    oop_autorelease_pool_install();
+    oop_number_install();
+    oop_pointer_install();
+    oop_null_install();
+    oop_string_install();
+    oop_array_install();
+    oop_dictionary_install();
+
+    g_state = 2;
+}
+
+/* Queries */
+
+Class object_getClass(id obj) {
+    if (obj == nil) return nil;
+    return ((struct oop_object *)obj)->isa;
+}
+
+const char *class_getName(Class cls) {
+    require_class(cls, "class_getName");
+    return ((struct oop_class *)cls)->name;
+}
+
+Class class_getSuperclass(Class cls) {
+    require_class(cls, "class_getSuperclass");
+    return ((struct oop_class *)cls)->superclass;
+}
+
+Class class_getMetaclass(Class cls) {
+    require_class(cls, "class_getMetaclass");
+    return object_getClass(cls);
+}
+
+size_t class_getInstanceSize(Class cls) {
+    require_class(cls, "class_getInstanceSize");
+    if (!(((struct oop_class *)cls)->class_flags & OOP_CLASS_FINALIZED)) {
+        class_finalize(cls);
+    }
+    return ((struct oop_class *)cls)->instance_size;
+}
+
+int class_isFinalized(Class cls) {
+    require_class(cls, "class_isFinalized");
+    return (((struct oop_class *)cls)->class_flags & OOP_CLASS_FINALIZED) != 0;
+}
+
+/* Class lifecycle */
+
+Class class_create(const char *name, Class superclass) {
+    oop_ensure_init();
+    if (name == NULL || name[0] == '\0') {
+        oop_fatal("class_create: empty class name");
+    }
+    if (superclass == nil || !oop_is_class_object(superclass)) {
+        oop_fatal("class_create: invalid superclass for \"%s\"", name);
+    }
+    uint32_t super_flags = ((struct oop_class *)superclass)->class_flags;
+    if (super_flags & OOP_CLASS_METACLASS) {
+        oop_fatal("class_create: cannot subclass metaclass");
+    }
+    if (super_flags & OOP_CLASS_INTERNAL) {
+        oop_fatal("class_create: cannot subclass internal class \"%s\"",
+                  class_getName(superclass));
+    }
+    return create_class_pair(name, superclass);
+}
+
+void class_finalize(Class cls) {
+    oop_ensure_init();
+    require_class(cls, "class_finalize");
+    struct oop_class *c = (struct oop_class *)cls;
+    if (c->class_flags & OOP_CLASS_METACLASS) {
+        c->class_flags |= OOP_CLASS_FINALIZED;
+        return;
+    }
+    if (c->class_flags & OOP_CLASS_FINALIZED) return;
+    if (c->superclass != nil &&
+        !(((struct oop_class *)c->superclass)->class_flags & OOP_CLASS_FINALIZED)) {
+        class_finalize(c->superclass);
+    }
+    size_t size = c->superclass != nil ? ((struct oop_class *)c->superclass)->instance_size : 0;
+    c->instance_size = size;
+    c->class_flags |= OOP_CLASS_FINALIZED;
+}
+
+void oop_finalize_builtin(Class cls) {
+    require_class(cls, "oop_finalize_builtin");
+    ((struct oop_class *)cls)->class_flags |= OOP_CLASS_FINALIZED;
+}
+
+/* Selectors */
+
+static struct oop_selector *as_selector(SEL s) {
+    if (s == nil || object_getClass(s) != SelectorClass) {
+        oop_fatal("invalid selector");
+    }
+    return (struct oop_selector *)s;
+}
+
+SEL sel_registerName(const char *name) {
+    oop_ensure_init();
+    if (name == NULL || name[0] == '\0') {
+        oop_fatal("sel_registerName: empty selector name");
+    }
+    for (size_t i = 0; i < g_selector_count; i++) {
+        struct oop_selector *s = (struct oop_selector *)g_selectors[i];
+        if (strcmp(s->name, name) == 0) return g_selectors[i];
+    }
+    struct oop_selector *s = calloc(1, sizeof(*s));
+    if (!s) oop_fatal("out of memory");
+    s->base.isa = SelectorClass;
+    s->base.refcount = 0;
+    s->base.flags = OOP_OBJ_IMMORTAL;
+    s->base.weak_targets = NULL;
+    s->name = oop_strdup(name);
+    s->arity = 0;
+    for (const char *p = name; *p != '\0'; p++) {
+        if (*p == ':') s->arity++;
+    }
+    if (g_selector_count == g_selector_capacity) {
+        size_t newcap = g_selector_capacity ? g_selector_capacity * 2 : 64;
+        g_selectors = xrealloc(g_selectors, newcap * sizeof(SEL));
+        g_selector_capacity = newcap;
+    }
+    g_selectors[g_selector_count++] = (SEL)s;
+    return (SEL)s;
+}
+
+const char *sel_getName(SEL s) {
+    return as_selector(s)->name;
+}
+
+size_t sel_getArity(SEL s) {
+    return as_selector(s)->arity;
+}
+
+/* Methods */
+
+static int word_is(const char *name, size_t len, const char *word) {
+    size_t wlen = strlen(word);
+    return len == wlen && memcmp(name, word, wlen) == 0;
+}
+
+static int oop_default_returns_owned(SEL name) {
+    const char *s = sel_getName(name);
+    size_t len = strcspn(s, ":");
+    return word_is(s, len, "alloc") || word_is(s, len, "new") ||
+           word_is(s, len, "copy") || word_is(s, len, "mutableCopy");
+}
+
+Method oop_new_method(Class owner, SEL name, IMP imp, int returns_owned, Property property) {
+    struct oop_selector *s = as_selector(name);
+    if (imp == NULL) oop_fatal("cannot create method with NULL implementation");
+    if (returns_owned == OOP_OWNERSHIP_AUTO) {
+        returns_owned = oop_default_returns_owned(name);
+    } else if (returns_owned != OOP_RETURNS_NOT_OWNED &&
+               returns_owned != OOP_RETURNS_OWNED) {
+        oop_fatal("invalid returns_owned value for selector \"%s\"", s->name);
+    }
+    struct oop_method *m = calloc(1, sizeof(*m));
+    if (!m) oop_fatal("out of memory");
+    m->base.isa = MethodClass;
+    m->base.refcount = 0;
+    m->base.flags = OOP_OBJ_IMMORTAL;
+    m->base.weak_targets = NULL;
+    m->name = name;
+    m->imp = imp;
+    m->owner = owner;
+    m->returns_owned = returns_owned;
+    m->property = property;
+    m->next = nil;
+    return (Method)m;
+}
+
+static struct oop_method *as_method(Method m) {
+    if (m == nil || object_getClass(m) != MethodClass) {
+        oop_fatal("invalid Method object");
+    }
+    return (struct oop_method *)m;
+}
+
+static struct oop_method *find_own_method(Class cls, SEL name) {
+    struct oop_class *c = (struct oop_class *)cls;
+    for (Method m = c->methods; m != nil; m = ((struct oop_method *)m)->next) {
+        if (((struct oop_method *)m)->name == name) return (struct oop_method *)m;
+    }
+    return NULL;
+}
+
+Method oop_lookup_method(Class start, SEL name) {
+    for (Class c = start; c != nil; c = ((struct oop_class *)c)->superclass) {
+        struct oop_method *m = find_own_method(c, name);
+        if (m != NULL) return (Method)m;
+    }
+    return nil;
+}
+
+void class_addMethod(Class cls, SEL name, IMP imp, int returns_owned) {
+    oop_ensure_init();
+    require_class(cls, "class_addMethod");
+    struct oop_selector *s = as_selector(name);
+    if (imp == NULL) {
+        oop_fatal("class_addMethod: NULL implementation for \"%s\"", s->name);
+    }
+    struct oop_class *c = (struct oop_class *)cls;
+    if (find_own_method(cls, name) != NULL) {
+        oop_fatal("class_addMethod: duplicate method \"%s\" in class \"%s\"",
+                  s->name, c->name);
+    }
+    struct oop_method *m = (struct oop_method *)oop_new_method(cls, name, imp,
+                                                               returns_owned, nil);
+    m->next = c->methods;
+    c->methods = (Method)m;
+}
+
+void class_addClassMethod(Class cls, SEL name, IMP imp, int returns_owned) {
+    oop_ensure_init();
+    require_class(cls, "class_addClassMethod");
+    if (((struct oop_class *)cls)->class_flags & OOP_CLASS_METACLASS) {
+        oop_fatal("class_addClassMethod: receiver \"%s\" is a metaclass",
+                  class_getName(cls));
+    }
+    class_addMethod(object_getClass(cls), name, imp, returns_owned);
+}
+
+void class_replaceMethod(Class cls, SEL name, IMP imp, int returns_owned) {
+    oop_ensure_init();
+    require_class(cls, "class_replaceMethod");
+    struct oop_selector *s = as_selector(name);
+    if (imp == NULL) {
+        oop_fatal("class_replaceMethod: NULL implementation for \"%s\"", s->name);
+    }
+    struct oop_class *c = (struct oop_class *)cls;
+    struct oop_method *prev = NULL;
+    for (Method m = c->methods; m != nil; m = ((struct oop_method *)m)->next) {
+        struct oop_method *cur = (struct oop_method *)m;
+        if (cur->name == name) {
+            struct oop_method *nm = (struct oop_method *)oop_new_method(
+                cls, name, imp, returns_owned, nil);
+            nm->next = cur->next;
+            if (prev != NULL) prev->next = (Method)nm;
+            else c->methods = (Method)nm;
+            return;
+        }
+        prev = cur;
+    }
+    struct oop_method *nm = (struct oop_method *)oop_new_method(cls, name, imp,
+                                                                returns_owned, nil);
+    nm->next = c->methods;
+    c->methods = (Method)nm;
+}
+
+Method class_getMethod(Class cls, SEL name) {
+    oop_ensure_init();
+    require_class(cls, "class_getMethod");
+    as_selector(name);
+    return oop_lookup_method(cls, name);
+}
+
+IMP class_getMethodImplementation(Class cls, SEL name) {
+    Method m = class_getMethod(cls, name);
+    return m != nil ? ((struct oop_method *)m)->imp : NULL;
+}
+
+SEL method_getName(Method m) {
+    return as_method(m)->name;
+}
+
+IMP method_getImplementation(Method m) {
+    return as_method(m)->imp;
+}
+
+Class method_getOwner(Method m) {
+    return as_method(m)->owner;
+}
+
+int method_returnsOwned(Method m) {
+    return as_method(m)->returns_owned;
+}
+
+/* Hashing */
+
+uint64_t oop_hash_u64(uint64_t x) {
+    x += 0x9e3779b97f4a7c15ULL;
+    x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
+    x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;
+    return x ^ (x >> 31);
+}
+
+int oop_is_kind_of(id obj, Class cls) {
+    if (obj == nil || cls == nil) return 0;
+    for (Class c = object_getClass(obj); c != nil; c = ((struct oop_class *)c)->superclass) {
+        if (c == cls) return 1;
+    }
+    return 0;
+}

@@ -1,0 +1,33 @@
+cmake_minimum_required(VERSION 3.20)
+project(oop_c C)
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+
+file(GLOB OOP_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.c")
+file(GLOB OOP_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.c")
+
+add_library(oop STATIC ${OOP_SOURCES})
+target_include_directories(oop PUBLIC include PRIVATE src)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+  target_compile_options(oop PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endif()
+
+enable_testing()
+
+add_executable(oop_tests ${OOP_TEST_SOURCES})
+target_link_libraries(oop_tests PRIVATE oop)
+target_include_directories(oop_tests PRIVATE tests)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+  target_compile_options(oop_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endif()
+add_test(NAME oop_tests COMMAND oop_tests)
+
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/examples/person_demo.c")
+  add_executable(oop_demo examples/person_demo.c)
+  target_link_libraries(oop_demo PRIVATE oop)
+  if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(oop_demo PRIVATE -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  add_test(NAME oop_demo COMMAND oop_demo)
+endif()

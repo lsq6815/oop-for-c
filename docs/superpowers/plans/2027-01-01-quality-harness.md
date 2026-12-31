@@ -161,7 +161,7 @@ git commit -m "feat: add clang format and tidy baseline with cmd parameter renam
   - `check_contracts.py`：`strip_c_comments(text: str) -> str`、`blank_c_literals(text: str) -> str`、`check_hygiene_text(rel_path: str, text: str) -> list[str]`、`check_source_text(rel_path: str, raw_text: str) -> list[str]`、`check_test_registration(root: Path) -> list[str]`、`check_imp_typedef(text: str) -> list[str]`、`check_cmake_invariants(text: str) -> list[str]`、`main(argv: list[str] | None = None) -> int`。
   - `quality.py` 新增子命令：`contracts`、`hygiene`、`test`、`pre-push`。
 
-- [ ] **Step 1: 写 `check_contracts.py` 与 `hygiene` 的失败测试**
+- [x] **Step 1: 写 `check_contracts.py` 与 `hygiene` 的失败测试**
 
 `scripts/test_check_contracts.py`（`unittest`）测试用例与精确断言：
 1. `test_std_headers_and_local_headers_pass`：`src/foo.c` 含 `#include "oop_internal.h"`、`<stdio.h>`、`<oop/oop.h>` 返回 `[]`；`tests/t.c` 含 `"test_harness.h"`、`<string.h>` 返回 `[]`；`bench/b.c` 含 `"bench_harness.h"` 返回 `[]`。
@@ -179,7 +179,7 @@ git commit -m "feat: add clang format and tidy baseline with cmd parameter renam
 Run: `python scripts/test_check_contracts.py -v`
 Expected: FAIL（模块不存在）。
 
-- [ ] **Step 2: 实现 `scripts/check_contracts.py`**
+- [x] **Step 2: 实现 `scripts/check_contracts.py`**
 
 实现要点：
 - `strip_c_comments`：逐字符状态机（normal / line-comment / block-comment / string / char），处理 `\\` 转义与 `//` 后反斜杠续行（反斜杠+换行保持在 line comment 状态），所有换行符原样保留，被剥掉的字符替换为空格以保证行列偏移不变。
@@ -195,7 +195,7 @@ Expected: FAIL（模块不存在）。
 Run: `python scripts/test_check_contracts.py -v`
 Expected: 全部 PASS。
 
-- [ ] **Step 3: 先写 `quality.py` 新子命令与短路逻辑的测试，再实现**
+- [x] **Step 3: 先写 `quality.py` 新子命令与短路逻辑的测试，再实现**
 
 在 `scripts/test_quality.py` 追加测试：
 - `test_pre_push_short_circuits_on_lint_failure`：mock `quality.py` 内部各步骤函数（或将 pre-push 拆成 `run_pre_push_steps(run_cmd_fn)` 纯调度函数并 mock 各子命令函数返回非零）验证 `format-check` 失败后不再调用 `lint`、`test`。
@@ -217,7 +217,7 @@ Run:
 - `python scripts/quality.py pre-push`
 Expected: 单测全 PASS；真实仓库的 `contracts` 和 `hygiene` 对当前文件退出码为 0（若有既有空白/契约违规，按规则最小修正既有文件并确认测试）；`pre-push` 全量通过。
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 ```bash
 git add -- scripts/check_contracts.py scripts/test_check_contracts.py scripts/quality.py scripts/test_quality.py

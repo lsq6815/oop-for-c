@@ -11,6 +11,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_contracts  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 
 TEXT_HYGIENE_SUFFIXES = (".c", ".h", ".py", ".cmake", ".yml", ".yaml", ".md", ".txt")
@@ -180,6 +183,73 @@ def cmd_lint(files: list) -> int:
     return 1 if failures else 0
 
 
+def _hygiene_targets(files: list) -> list:
+    if not files:
+        return tracked_files(TEXT_HYGIENE_SUFFIXES)
+    root_resolved = ROOT.resolve()
+    rels = set()
+    for f in files:
+        p = Path(f)
+        abs_p = p.resolve() if p.is_absolute() else (ROOT / p).resolve()
+        try:
+            rel = abs_p.relative_to(root_resolved).as_posix()
+        except ValueError:
+            continue
+        if abs_p.is_file():
+            rels.add(rel)
+    return sorted(rels)
+
+
+def cmd_contracts(files: list) -> int:
+    return check_contracts.main(files)
+
+
+def cmd_hygiene(files: list) -> int:
+    targets = _hygiene_targets(files)
+    errors = []
+    for rel in targets:
+        with open(ROOT / rel, "r", encoding="utf-8", errors="replace", newline="") as fh:
+            errors.extend(check_contracts.check_hygiene_text(rel, fh.read()))
+    for item in errors:
+        print(item, file=sys.stderr)
+    if errors:
+        print(f"hygiene: {len(errors)} issue(s) in {len(targets)} files", file=sys.stderr)
+        return 1
+    print(f"hygiene: OK ({len(targets)} files)")
+    return 0
+
+
+def cmd_test(_files: list) -> int:
+    steps = [
+        ["cmake", "-S", str(ROOT), "-B", str(ROOT / "build"), "-DCMAKE_BUILD_TYPE=Debug"],
+        ["cmake", "--build", str(ROOT / "build")],
+        ["ctest", "--test-dir", str(ROOT / "build"), "--output-on-failure"],
+    ]
+    for step in steps:
+        rc = run_cmd(step)
+        if rc != 0:
+            return rc if rc > 0 else 1
+    return 0
+
+
+def cmd_pre_push(_files: list) -> int:
+    for step in (cmd_hygiene, cmd_contracts, cmd_format_check, cmd_lint):
+        rc = step([])
+        if rc != 0:
+            return rc if rc > 0 else 1
+    return cmd_test([])
+
+
+def cmd_all(files: list) -> int:
+    results = [
+        cmd_hygiene(files),
+        cmd_contracts(files),
+        cmd_format_check(files),
+        cmd_lint(files),
+    ]
+    return 1 if any(results) else 0
+
+
 def main(argv: list | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if not args or args[0] in ("-h", "--help"):
@@ -189,6 +259,11 @@ def main(argv: list | None = None) -> int:
             "  format         Rewrite formatting for C/H files\n"
             "  format-check   Check formatting without modifying files\n"
             "  lint           Run clang-tidy on C files\n"
+            "  contracts      Run project C11 contract checks\n"
+            "  hygiene        Check whitespace and final newlines\n"
+            "  test           Configure, build and run ctest (oop_tests + oop_demo)\n"
+            "  pre-push       Full quality gates then build and ctest (short-circuits)\n"
+            "  all            Run all static checks without build/ctest\n"
         )
         return 0 if args else 2
     command, rest = args[0], args[1:]
@@ -196,6 +271,11 @@ def main(argv: list | None = None) -> int:
         "format": cmd_format,
         "format-check": cmd_format_check,
         "lint": cmd_lint,
+        "contracts": cmd_contracts,
+        "hygiene": cmd_hygiene,
+        "test": cmd_test,
+        "pre-push": cmd_pre_push,
+        "all": cmd_all,
     }
     handler = dispatch.get(command)
     if handler is None:

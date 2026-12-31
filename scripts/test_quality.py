@@ -1,5 +1,7 @@
 """Unit tests for scripts/quality.py helpers."""
 
+import contextlib
+import io
 import os
 import sys
 import tempfile
@@ -49,6 +51,59 @@ class TrackedFilesTests(unittest.TestCase):
             self.assertFalse(Path(f).is_absolute(), f)
             self.assertTrue((quality.ROOT / f).is_file(), f)
         self.assertTrue(any(f.startswith("src/") for f in files))
+
+
+class PipelineTests(unittest.TestCase):
+    def test_cmd_test_short_circuits_on_build_failure(self) -> None:
+        with mock.patch.object(quality, "run_cmd", side_effect=[0, 1, 0]) as run:
+            self.assertEqual(quality.cmd_test([]), 1)
+            self.assertEqual(run.call_count, 2)
+
+    def test_cmd_test_propagates_ctest_failure(self) -> None:
+        with mock.patch.object(quality, "run_cmd", side_effect=[0, 0, 7]) as run:
+            self.assertEqual(quality.cmd_test([]), 7)
+            self.assertEqual(run.call_count, 3)
+
+    def test_pre_push_short_circuits_on_quality_failure(self) -> None:
+        for failing_name in ("cmd_hygiene", "cmd_contracts", "cmd_format_check", "cmd_lint"):
+            with self.subTest(failing=failing_name):
+                mocks = {}
+                for name in ("cmd_hygiene", "cmd_contracts", "cmd_format_check", "cmd_lint", "cmd_test"):
+                    ret = 1 if name == failing_name else 0
+                    mocks[name] = mock.MagicMock(return_value=ret)
+                with mock.patch.multiple(quality, **mocks):
+                    self.assertNotEqual(quality.cmd_pre_push([]), 0)
+                    self.assertEqual(mocks["cmd_test"].call_count, 0)
+                    if failing_name == "cmd_format_check":
+                        self.assertEqual(mocks["cmd_lint"].call_count, 0)
+
+    def test_pre_push_propagates_test_exit_code(self) -> None:
+        with mock.patch.object(quality, "cmd_hygiene", return_value=0), mock.patch.object(
+            quality, "cmd_contracts", return_value=0
+        ), mock.patch.object(quality, "cmd_format_check", return_value=0), mock.patch.object(
+            quality, "cmd_lint", return_value=0
+        ), mock.patch.object(
+            quality, "cmd_test", return_value=5
+        ):
+            self.assertEqual(quality.cmd_pre_push([]), 5)
+
+    def test_cli_dispatches_new_subcommands(self) -> None:
+        for name in ("contracts", "hygiene", "test", "pre-push", "all"):
+            attr = "cmd_" + name.replace("-", "_")
+            with mock.patch.object(quality, attr, return_value=0) as handler:
+                self.assertEqual(quality.main([name]), 0, name)
+                handler.assert_called_once_with([])
+
+    def test_cmd_hygiene_flags_real_file(self) -> None:
+        tmp = quality.ROOT / "tmp_quality_hygiene_probe.txt"
+        try:
+            tmp.write_text("bad trailing   \n", encoding="utf-8")
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(quality.cmd_hygiene([tmp.name]), 1)
+            tmp.write_text("clean line\n", encoding="utf-8")
+            self.assertEqual(quality.cmd_hygiene([tmp.name]), 0)
+        finally:
+            tmp.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

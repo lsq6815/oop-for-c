@@ -3,6 +3,9 @@
 #include <stdio.h>
 #include <string.h>
 
+_Static_assert(sizeof(double) == sizeof(uint64_t),
+               "number_hash_bits requires a 64-bit double");
+
 static int eq_sd(long long s, double d) {
     if (!(d >= -DBL_MAX && d <= DBL_MAX)) return 0;
     if (d < -9223372036854775808.0 || d >= 9223372036854775808.0) return 0;

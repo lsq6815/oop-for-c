@@ -1,5 +1,7 @@
 #include "oop_internal.h"
+#include <float.h>
 #include <limits.h>
+#include <math.h>
 
 static id box_allocate_number(int kind) {
     oop_ensure_init();
@@ -190,7 +192,12 @@ unsigned long long unbox_ullong(id n) {
 }
 
 float unbox_float(id n) {
-    return (float)to_double(expect_number(n));
+    double d = to_double(expect_number(n));
+    if (isnan(d)) return (float)NAN;
+    if (isinf(d)) return d > 0.0 ? (float)INFINITY : -(float)INFINITY;
+    if (d > (double)FLT_MAX) return FLT_MAX;
+    if (d < -(double)FLT_MAX) return -FLT_MAX;
+    return (float)d;
 }
 
 double unbox_double(id n) {

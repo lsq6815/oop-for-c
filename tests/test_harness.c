@@ -25,10 +25,17 @@ void oop_test_set_argv0(const char *argv0) {
 
 void oop_test_expect_abort(const char *child_name) {
     char cmd[1024];
-    snprintf(cmd, sizeof cmd, "\"%s\" %s", g_argv0, child_name);
+    int written = snprintf(cmd, sizeof cmd, "\"%s\" %s", g_argv0, child_name);
+    if (written < 0 || (size_t)written >= sizeof cmd) {
+        fprintf(stderr, "FAIL: abort-test command truncated for child test %s\n",
+                child_name);
+        oop_test_failures++;
+        return;
+    }
     int rc = system(cmd);
-    if (rc == 0 || rc == -1) {
-        fprintf(stderr, "FAIL: expected abort in child test %s\n", child_name);
+    if (rc == 0 || rc == -1 || rc == 1 || rc == 2) {
+        fprintf(stderr, "FAIL: expected abort in child test %s (status %d)\n",
+                child_name, rc);
         oop_test_failures++;
     }
 }

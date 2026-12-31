@@ -6,6 +6,10 @@
 
 id oop_alloc_raw(Class cls) {
     struct oop_class *c = (struct oop_class *)cls;
+    if (c->instance_size < sizeof(struct oop_object)) {
+        oop_fatal("oop_alloc_raw: class \"%s\" has invalid instance size %zu",
+                  c->name, c->instance_size);
+    }
     struct oop_object *obj = calloc(1, c->instance_size);
     if (!obj) oop_fatal("out of memory allocating instance of class \"%s\"", c->name);
     obj->isa = cls;

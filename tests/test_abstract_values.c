@@ -33,6 +33,8 @@ static void test_value_required_selectors_pass(void) {
     class_addMethod(good, sel("description"), dummy_self, OOP_OWNERSHIP_AUTO);
     class_finalize(good);
     TEST_ASSERT(class_isFinalized(good));
+    TEST_ASSERT(class_getInstanceSize(good) >= class_getInstanceSize(Object));
+    TEST_ASSERT(class_getInstanceSize(good) >= class_getInstanceSize(Value));
     id v = send(good, sel("new"));
     TEST_ASSERT(v != nil);
     TEST_ASSERT_PTR_EQ(send(v, sel("class")), good);
@@ -40,6 +42,29 @@ static void test_value_required_selectors_pass(void) {
     id n = box_int(1);
     TEST_ASSERT_INT_EQ(unbox_bool(send(n, sel("isKindOf:"), Value)), 1);
     send(n, sel("release"));
+    send(pool, sel("drain"));
+}
+static void test_value_subclass_property_layout(void) {
+    oop_runtime_init();
+    id pool = make_pool();
+    Class boxed = class_create("T7ValueBox", Value);
+    class_addMethod(boxed, sel("isEqual:"), dummy_self, OOP_OWNERSHIP_AUTO);
+    class_addMethod(boxed, sel("hash"), dummy_self, OOP_OWNERSHIP_AUTO);
+    class_addMethod(boxed, sel("copy"), dummy_self, OOP_OWNERSHIP_AUTO);
+    class_addMethod(boxed, sel("description"), dummy_self, OOP_OWNERSHIP_AUTO);
+    Property prop = class_addProperty(boxed, "payload", OOP_PROP_STRONG);
+    class_finalize(boxed);
+    size_t header_size = class_getInstanceSize(Object);
+    TEST_ASSERT(header_size >= sizeof(void *));
+    TEST_ASSERT(property_getOffset(prop) >= header_size);
+    TEST_ASSERT(class_getInstanceSize(boxed) >= header_size + sizeof(id));
+    id box = send(boxed, sel("new"));
+    TEST_ASSERT(box != nil);
+    id n = box_int(99);
+    send(box, sel("setPayload:"), n);
+    send(n, sel("release"));
+    TEST_ASSERT(unbox_int(send(box, sel("payload"))) == 99);
+    send(box, sel("release"));
     send(pool, sel("drain"));
 }
 static void test_abort_value_missing_description(void) {
@@ -54,5 +79,6 @@ static void test_abort_value_missing_description(void) {
 void oop_register_abstract_values_tests(void) {
     oop_test_add("descriptions", test_descriptions, 0);
     oop_test_add("value_required_selectors_pass", test_value_required_selectors_pass, 0);
+    oop_test_add("value_subclass_property_layout", test_value_subclass_property_layout, 0);
     oop_test_add("abort_value_missing_description", test_abort_value_missing_description, 1);
 }

@@ -1,5 +1,6 @@
 #include "oop/oop.h"
 #include "test_harness.h"
+#include <float.h>
 #include <limits.h>
 
 static id make_pool(void) { return send(send(AutoreleasePool, sel("alloc")), sel("init")); }
@@ -36,6 +37,15 @@ static void test_float_and_conversions(void) {
     TEST_ASSERT_INT_EQ(unbox_int(box_double(-3.9)), -3);
     volatile double z = 0.0; double nan = z / z;
     TEST_ASSERT_INT_EQ(unbox_int(box_double(nan)), 0);
+    TEST_ASSERT(unbox_float(box_double(1e300)) == FLT_MAX);
+    TEST_ASSERT(unbox_float(box_double(-1e300)) == -FLT_MAX);
+    float nf = unbox_float(box_double(nan));
+    TEST_ASSERT(nf != nf);
+    double inf = 1.0 / z;
+    float pf = unbox_float(box_double(inf));
+    float mf = unbox_float(box_double(-inf));
+    TEST_ASSERT(pf > FLT_MAX);
+    TEST_ASSERT(mf < -FLT_MAX);
     TEST_ASSERT(unbox_ullong(box_llong(-1)) == ULLONG_MAX);
     TEST_ASSERT(unbox_llong(box_ullong(ULLONG_MAX)) == -1);
 }
@@ -58,11 +68,14 @@ static void test_number_equality_and_hash(void) {
 }
 static void test_number_copy_returns_same_retained(void) {
     oop_runtime_init();
+    id pool = make_pool();
     id n = box_int(7);
     id c = send(n, sel("copy"));
     TEST_ASSERT_PTR_EQ(c, n);
+    TEST_ASSERT(unbox_ullong(send(n, sel("retainCount"))) == 2);
     send(n, sel("release"));
     send(c, sel("release"));
+    send(pool, sel("drain"));
 }
 static void test_abort_unbox_wrong_type(void) { oop_runtime_init(); (void)unbox_int((id)Object); }
 

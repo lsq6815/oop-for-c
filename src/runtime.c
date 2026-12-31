@@ -145,10 +145,14 @@ void oop_runtime_init(void) {
     MethodClass = create_class_pair("Method", Object);
     PropertyClass = create_class_pair("Property", Object);
 
+    ((struct oop_class *)Value)->instance_size = sizeof(struct oop_object);
     ((struct oop_class *)Value)->class_flags |= OOP_CLASS_ABSTRACT | OOP_CLASS_FINALIZED;
     ((struct oop_class *)Null)->class_flags |= OOP_CLASS_INTERNAL;
+    ((struct oop_class *)SelectorClass)->instance_size = sizeof(struct oop_selector);
     ((struct oop_class *)SelectorClass)->class_flags |= OOP_CLASS_INTERNAL | OOP_CLASS_FINALIZED;
+    ((struct oop_class *)MethodClass)->instance_size = sizeof(struct oop_method);
     ((struct oop_class *)MethodClass)->class_flags |= OOP_CLASS_INTERNAL | OOP_CLASS_FINALIZED;
+    ((struct oop_class *)PropertyClass)->instance_size = sizeof(struct oop_property);
     ((struct oop_class *)PropertyClass)->class_flags |= OOP_CLASS_INTERNAL | OOP_CLASS_FINALIZED;
 
     SEL *value_required = calloc(5, sizeof(SEL));
@@ -276,14 +280,23 @@ void class_finalize(Class cls) {
         offset += sizeof(id);
     }
     c->instance_size = offset;
+    if (c->instance_size < sizeof(struct oop_object)) {
+        oop_fatal("class_finalize: class \"%s\" has invalid instance size %zu",
+                  c->name, c->instance_size);
+    }
     oop_check_required(cls);
     c->class_flags |= OOP_CLASS_FINALIZED;
 }
 
 void oop_finalize_builtin(Class cls) {
     require_class(cls, "oop_finalize_builtin");
+    struct oop_class *c = (struct oop_class *)cls;
+    if (c->instance_size < sizeof(struct oop_object)) {
+        oop_fatal("oop_finalize_builtin: class \"%s\" has invalid instance size %zu",
+                  c->name, c->instance_size);
+    }
     oop_check_required(cls);
-    ((struct oop_class *)cls)->class_flags |= OOP_CLASS_FINALIZED;
+    c->class_flags |= OOP_CLASS_FINALIZED;
 }
 
 /* Selectors */

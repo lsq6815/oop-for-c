@@ -15,8 +15,8 @@
 - C 代码仍严格纯 C11 与标准库，`-std=c11 -Wall -Wextra -Wpedantic -Werror`、`CMAKE_C_EXTENSIONS OFF`；不引入 GNU 扩展、平台 API 或第三方 C 依赖。
 - 所有 Python 脚本仅用标准库；不通过 `shell=True` 拼接命令字符串调用外部工具（路径可能含空格，一律传参数列表）。
 - commit message 前缀只用 `feat: ...`、`fix: ...`、`test: ...`、`docs: ...`；按路径 `git add` / `git commit -- <paths>`，不混入无关文件、不提交 `build/` 或日志。
-- `_cmd` → `_cmd` 仅做词边界 `\b_cmd\b` 替换，读写文件必须保留原始行尾（`open(..., newline='')` 或二进制处理），不得顺手把 CRLF 改成 LF。
-- `src/` 与 `include/` 中不得出现 `_cmd` 之外的变化来绕过 clang-tidy；除计划中指定的局部带理由 `// NOLINT(...)` 外，不得用 NOLINT 压制可正常修复的告警。
+- `_cmd` → `cmd` 仅做词边界 `\b_cmd\b` 替换，读写文件必须保留原始行尾（`open(..., newline='')` 或二进制处理），不得顺手把 CRLF 改成 LF。
+- 除 `_cmd` → `cmd` 的改名与计划明确列出的修改外，`src/` 与 `include/` 不得有其他绕过 clang-tidy 的变化；除计划中指定的局部带理由 `// NOLINT(...)` 外，不得用 NOLINT 压制可正常修复的告警。
 - `.clang-tidy` 中保留开启 `bugprone-reserved-identifier`、`cert-dcl37-c`、`cert-dcl51-cpp`（不得关闭这三项）。
 - 所有验证命令在仓库根运行；Windows PowerShell 下注意当前会话可能缺 Scoop LLVM 的 PATH，直接跑 Python 脚本（内部有 PATH 刷新回退）或子进程列表参数调用。
 
@@ -112,7 +112,7 @@ WarningsAsErrors: '*'
 用 Python 对 Step 4 Files 列出的 29 个文件做 `re.sub(r'\b_cmd\b', 'cmd', text)`（以 `open(..., encoding='utf-8', newline='')` 读写），断言替换后 `git grep -n -E '\b_cmd\b' -- .` 返回空。
 
 Run:
-- `python -c "..."`（校验无 `cmd`）
+- `python -c "..."`（校验无 `_cmd`）
 - `python scripts/quality.py format`
 - `python scripts/quality.py format-check`
 Expected: `format-check` 退出码 0。
@@ -125,7 +125,7 @@ Run:
 - `ctest --test-dir build --output-on-failure`
 - `python scripts/quality.py lint`
 
-Expected: 构建与 `ctest` 全通过；`lint` 仅报告 Spec 4.4 列出的最多 6 处已知告警（`bugprone-implicit-widening-of-multiplication-result`、2 处 `clang-analyzer-deadcode.DeadStores`、`bugprone-not-null-terminated-result`、`performance-no-int-to-ptr`、`bugprone-command-processor`/`cert-env33-c`）。若 `cmd` 残留导致 `bugprone-reserved-identifier` 等告警，先修正漏改文件。
+Expected: 构建与 `ctest` 全通过；`lint` 仅报告 Spec 4.4 列出的最多 6 处已知告警（`bugprone-implicit-widening-of-multiplication-result`、2 处 `clang-analyzer-deadcode.DeadStores`、`bugprone-not-null-terminated-result`、`performance-no-int-to-ptr`、`bugprone-command-processor`/`cert-env33-c`）。若 `_cmd` 残留导致 `bugprone-reserved-identifier` 等告警，先修正漏改文件。
 
 - [x] **Step 6: 清理剩余告警并复跑全套验证（含 `oop_bench`）**
 

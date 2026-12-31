@@ -24,7 +24,7 @@
 - 本机 Scoop 安装 `mingw-mstorsjo-llvm-ucrt`（LLVM 23.1.8，MinGW UCRT 原生 `clang-format.exe` / `clang-tidy.exe`）。MinGW 版 clang-tidy 默认目标与 GCC 兼容，传 `-std=c11 -Iinclude -Isrc` 即可直接分析，无系统头错误。
 - OpenCode 已运行会话的子进程可能继承旧 `PATH`；质量脚本在 Windows 找不到二进制时自动从注册表重读 `Machine` + `User` 的 `Path` 合并重试。
 - 已安装 `pre-commit 4.6.0`、Python 3.14、GitHub 远端 `git@github.com:lsq6815/oop-for-c.git`。
-- `.clang-tidy` 候选规则实测：全仓 38 个 `.c` 文件 0 错误；除 `cmd` 保留标识符告警外仅 6 处遗留告警（详见 5.3）。
+- `.clang-tidy` 候选规则实测：全仓 38 个 `.c` 文件 0 错误；当时除 `_cmd` 保留标识符告警（现已通过改名为 `cmd` 全部消除）外仅 6 处遗留告警（详见 4.4）。
 
 ## 3. Approaches（考虑过的方案）
 
@@ -32,7 +32,7 @@
 |---|---|---|
 | 静态分析工具 | A: cppcheck + 契约 lint；B: clang-tidy 深度分析；C: 仅用 GCC `-fanalyzer` | **选 B**。cppcheck 深度较弱；`-fanalyzer` 对 weak 槽类型双关有设计内误报。clang-tidy 实测基线干净（仅 6 处待处理项） |
 | LLVM 版本来源 | A: pre-commit mirror 锁定下载；B: 本机 Scoop LLVM + 环境变量覆盖 | **选 B**。用户已通过 Scoop 安装 LLVM 23.1.8；脚本默认查 `PATH`，支持 `CLANG_FORMAT`/`CLANG_TIDY` 环境变量覆盖，并处理 Windows 旧 shell 的 PATH 刷新 |
-| Git hook 框架 | A: pre-commit 框架（全 local hook）；B: 原生 `.githooks` + `core.hooksPath` | **选 A**。本机已装 pre-commit；配置 `repo: local` + `language: system` 后零外部仓库克隆、零联网、不建虚拟环境，跨 Windows/POSIX 一致 |
+| Git hook 框架 | A: pre-commit 框架（全 local hook）；B: 原生 `.githooks` + `core.hooksPath` | **选 A**。本机已装 pre-commit；配置 `repo: local` + `language: python` 后零外部仓库克隆，local hook 不设额外依赖时离线建本地 venv，venv 内 `python` 在 Windows/POSIX 均存在 |
 | 格式化基线 | 一次性全量格式化；只格式化改动行 | **一次性全量格式化**。候选规则贴近现状（4 空格、K&R、保留无 else 单行 if），实测约改 36/38 个文件、约 1000 行（~11%），之后统一严格 `--dry-run -Werror` |
 | IMP 参数名 | 保留 `_cmd` 并关 3 条保留标识符检查；改为 `cmd` | **改为 `cmd`**（用户决定）。词边界替换不影响任何成员访问，改后保留 `bugprone-reserved-identifier` / `cert-dcl37-c` / `cert-dcl51-cpp` 全部开启 |
 
@@ -95,7 +95,7 @@ LLVM 23 语法实测有效配置：
   - `pre-push`：依次运行 `hygiene`（全量）、`contracts`（全量）、`format-check`（全量）、`lint`（全量），任一步失败即短路返回非零；全部通过后再运行 `test`。
 
 ### 5.2 `.pre-commit-config.yaml`
-- 全部 `repo: local`、`language: system`、`entry: python ...`（不依赖外部 hook 仓库克隆）。
+- 全部 `repo: local`、`language: python`、`entry: python scripts/...`（不依赖外部 hook 仓库克隆，不配置 `additional_dependencies` 故离线建 venv 即可；用托管 venv 的 `python` 避免 POSIX 系统只有 `python3` 而失败）。
 - `default_install_hook_types: [pre-commit, pre-push]`，`default_stages: [pre-commit]`（或各 hook 显式 `stages`）。
 - `pre-commit` 阶段：
   - `clang-format-check`：`files: '\.(c|h)$'`，调 `quality.py format-check`。

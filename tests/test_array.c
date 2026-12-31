@@ -71,10 +71,11 @@ static void test_array_add_replace_remove_retain(void) {
     send(a, sel("replaceObjectAtIndex:withObject:"), idx, t2);
     TEST_ASSERT_INT_EQ(g_a10_deallocs, 1);    /* old t released */
     TEST_ASSERT_PTR_EQ(arr_at(a, 0), t2);
-    send(a, sel("replaceObjectAtIndex:withObject:"), idx, t2); /* same element again: safe */
+    send(t2, sel("release"));                 /* caller's +1 gone; array is sole owner of t2 */
     TEST_ASSERT_INT_EQ(g_a10_deallocs, 1);
-    send(t2, sel("release"));                 /* caller's +1 gone; array holds t2 */
+    send(a, sel("replaceObjectAtIndex:withObject:"), idx, t2); /* same element: must retain before release */
     TEST_ASSERT_INT_EQ(g_a10_deallocs, 1);
+    TEST_ASSERT_PTR_EQ(arr_at(a, 0), t2);
     send(a, sel("removeObjectAtIndex:"), idx);
     TEST_ASSERT_INT_EQ(g_a10_deallocs, 2);
     TEST_ASSERT_INT_EQ(arr_count(a), 0);
@@ -194,6 +195,106 @@ static void test_array_remove_all_reentrant_dealloc(void) {
     send(a, sel("release"));
     send(pool, sel("drain"));
 }
+static id g_a10_reentrant_other;
+static id a10_reentrant_eq(id self, Method _cmd, const id *args, size_t argc) {
+    (void)self; (void)_cmd; (void)args; (void)argc;
+    if (g_a10_reentrant_other != nil) {
+        (void)send(g_a10_reentrant_other, sel("removeAllObjects"));
+    }
+    id r = box_int(1);
+    send(r, sel("autorelease"));
+    return r;
+}
+static void test_array_is_equal_reentrant_remove_all(void) {
+    oop_runtime_init();
+    id pool = make_pool();
+    g_a10_reentrant_other = nil;
+    Class elem = class_create("T10ReentrantEqElem", Object);
+    class_addMethod(elem, sel("isEqual:"), a10_reentrant_eq, OOP_OWNERSHIP_AUTO);
+    id a = send(Array, sel("new"));
+    id b = send(Array, sel("new"));
+    id a1 = send(elem, sel("new")); id a2 = send(elem, sel("new"));
+    id b1 = send(elem, sel("new")); id b2 = send(elem, sel("new"));
+    send(a, sel("addObject:"), a1); send(a, sel("addObject:"), a2);
+    send(b, sel("addObject:"), b1); send(b, sel("addObject:"), b2);
+    send(a1, sel("release")); send(a2, sel("release"));
+    send(b1, sel("release")); send(b2, sel("release"));
+    g_a10_reentrant_other = b;                /* isEqual: clears b during comparison */
+    TEST_ASSERT(arr_eq(a, b));
+    TEST_ASSERT_INT_EQ(arr_count(b), 0);
+    TEST_ASSERT_INT_EQ(arr_count(a), 2);
+    g_a10_reentrant_other = nil;
+    send(a, sel("release")); send(b, sel("release"));
+    send(pool, sel("drain"));
+}
+static id a10_reentrant_hash(id self, Method _cmd, const id *args, size_t argc) {
+    (void)self; (void)_cmd; (void)args; (void)argc;
+    if (g_a10_reentrant_other != nil) {
+        (void)send(g_a10_reentrant_other, sel("removeAllObjects"));
+    }
+    id r = box_int(42);
+    send(r, sel("autorelease"));
+    return r;
+}
+static void test_array_hash_contains_reentrant_remove_all(void) {
+    oop_runtime_init();
+    id pool = make_pool();
+    g_a10_reentrant_other = nil;
+    Class elem = class_create("T10ReentrantHashElem", Object);
+    class_addMethod(elem, sel("isEqual:"), a10_reentrant_eq, OOP_OWNERSHIP_AUTO);
+    class_addMethod(elem, sel("hash"), a10_reentrant_hash, OOP_OWNERSHIP_AUTO);
+    id a = send(Array, sel("new"));
+    id e1 = send(elem, sel("new")); id e2 = send(elem, sel("new"));
+    send(a, sel("addObject:"), e1); send(a, sel("addObject:"), e2);
+    send(e1, sel("release")); send(e2, sel("release"));
+    g_a10_reentrant_other = a;                /* isEqual: clears a mid-search */
+    TEST_ASSERT(unbox_bool(send(a, sel("containsObject:"), e1)));
+    TEST_ASSERT_INT_EQ(arr_count(a), 0);
+    id b = send(Array, sel("new"));
+    id e3 = send(elem, sel("new")); id e4 = send(elem, sel("new"));
+    send(b, sel("addObject:"), e3); send(b, sel("addObject:"), e4);
+    send(e3, sel("release")); send(e4, sel("release"));
+    g_a10_reentrant_other = b;                /* hash clears b mid-iteration */
+    (void)arr_hash(b);
+    TEST_ASSERT_INT_EQ(arr_count(b), 0);
+    g_a10_reentrant_other = nil;
+    send(a, sel("release")); send(b, sel("release"));
+    send(pool, sel("drain"));
+}
+static id g_a10_desc_owner;
+static id a10_reentrant_desc(id self, Method _cmd, const id *args, size_t argc) {
+    (void)self; (void)_cmd; (void)args; (void)argc;
+    if (g_a10_desc_owner != nil) {
+        (void)send(g_a10_desc_owner, sel("removeAllObjects"));
+    }
+    id s = send(send(String, sel("alloc")), sel("init"));
+    id marker = string_from_cstr("E");
+    send(s, sel("appendString:"), marker);
+    send(marker, sel("release"));
+    send(s, sel("autorelease"));
+    return s;
+}
+static void test_array_description_reentrant_remove_all(void) {
+    oop_runtime_init();
+    id pool = make_pool();
+    g_a10_desc_owner = nil;
+    Class elem = class_create("T10ReentrantDescElem", Object);
+    class_addMethod(elem, sel("description"), a10_reentrant_desc, OOP_OWNERSHIP_AUTO);
+    id arr = send(Array, sel("new"));
+    for (int i = 0; i < 2; i++) {
+        id e = send(elem, sel("new"));
+        send(arr, sel("addObject:"), e);
+        send(e, sel("release"));
+    }
+    g_a10_desc_owner = arr;                   /* description clears arr during iteration */
+    id desc = send(arr, sel("description"));
+    TEST_ASSERT(desc != nil);
+    TEST_ASSERT(strcmp(string_cstr(desc), "[E, E]") == 0);
+    TEST_ASSERT_INT_EQ(arr_count(arr), 0);
+    g_a10_desc_owner = nil;
+    send(arr, sel("release"));
+    send(pool, sel("drain"));
+}
 static void test_abort_array_out_of_bounds(void) {
     oop_runtime_init();
     id a = send(Array, sel("new"));
@@ -214,6 +315,12 @@ void oop_register_array_tests(void) {
                  test_array_remove_all_breaks_retain_cycle, 0);
     oop_test_add("array_remove_all_reentrant_dealloc",
                  test_array_remove_all_reentrant_dealloc, 0);
+    oop_test_add("array_is_equal_reentrant_remove_all",
+                 test_array_is_equal_reentrant_remove_all, 0);
+    oop_test_add("array_hash_contains_reentrant_remove_all",
+                 test_array_hash_contains_reentrant_remove_all, 0);
+    oop_test_add("array_description_reentrant_remove_all",
+                 test_array_description_reentrant_remove_all, 0);
     oop_test_add("abort_array_out_of_bounds", test_abort_array_out_of_bounds, 1);
     oop_test_add("abort_array_add_nil", test_abort_array_add_nil, 1);
 }

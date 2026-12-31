@@ -197,6 +197,21 @@ double unbox_double(id n) {
     return to_double(expect_number(n));
 }
 
+id box_ptr(void *p) {
+    oop_ensure_init();
+    id obj = oop_alloc_raw(Pointer);
+    ((struct oop_pointer *)obj)->value = p;
+    return obj;
+}
+
+void *unbox_ptr(id p) {
+    oop_ensure_init();
+    if (!oop_is_kind_of(p, Pointer)) {
+        oop_fatal("unbox_ptr: value is not a Pointer");
+    }
+    return ((struct oop_pointer *)p)->value;
+}
+
 size_t oop_number_to_index(id n) {
     oop_ensure_init();
     if (!oop_is_kind_of(n, Number)) {

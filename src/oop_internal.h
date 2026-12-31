@@ -81,6 +81,12 @@ struct oop_number {
     } value;
 };
 
+/* Pointer representation. */
+struct oop_pointer {
+    struct oop_object base;
+    void *value;
+};
+
 /* Autorelease pool internal data. */
 struct oop_autorelease_pool {
     struct oop_object base;

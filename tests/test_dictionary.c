@@ -99,11 +99,14 @@ static void test_dictionary_same_value_set_twice_and_remove(void) {
     Class tracked = d11_tracked("T11Tracked");
     id d = send(Dictionary, sel("new"));
     id k = skey("k"); id v = send(tracked, sel("new"));
-    dset(d, v, k); dset(d, v, k);             /* same value object, same key */
+    dset(d, v, k);                            /* dict retains v (+1) */
+    send(v, sel("release"));                  /* dict is now the sole owner of v */
+    TEST_ASSERT_INT_EQ(g_d11_deallocs, 0);
+    dset(d, v, k);                            /* same value object, same key */
+    /* Must retain the new value before releasing the old one: releasing first
+       would drop the sole retain and deallocate v during the replacement. */
     TEST_ASSERT_INT_EQ(g_d11_deallocs, 0);
     TEST_ASSERT_PTR_EQ(dget(d, k), v);
-    send(v, sel("release"));                  /* dict holds its own retain */
-    TEST_ASSERT_INT_EQ(g_d11_deallocs, 0);
     send(k, sel("release"));                  /* dict holds a private copy of key */
     id q = skey("k");
     send(d, sel("removeObjectForKey:"), q);
@@ -250,6 +253,187 @@ static void test_dictionary_remove_all_reentrant_insert(void) {
     send(d, sel("release"));
     send(pool, sel("drain"));
 }
+/* Key class whose -description clears the dictionary during read-only traversal. */
+static id g_t11_desc_dict;
+static id t11_desc_key_hash(id self, Method _cmd, const id *args, size_t argc) {
+    (void)self; (void)_cmd; (void)args; (void)argc;
+    return send(box_ullong(7), sel("autorelease"));
+}
+static id t11_desc_key_equal(id self, Method _cmd, const id *args, size_t argc) {
+    (void)_cmd; (void)argc;
+    return send(box_bool(self == args[0]), sel("autorelease"));
+}
+static id t11_desc_key_copy(id self, Method _cmd, const id *args, size_t argc) {
+    (void)_cmd; (void)args; (void)argc;
+    return send(self, sel("retain"));
+}
+static id t11_desc_key_description(id self, Method _cmd, const id *args, size_t argc) {
+    (void)self; (void)_cmd; (void)args; (void)argc;
+    if (g_t11_desc_dict != nil) {
+        (void)send(g_t11_desc_dict, sel("removeAllObjects"));
+    }
+    return send(string_from_cstr("K"), sel("autorelease"));
+}
+static void test_dictionary_description_snapshot_reentrant_clear(void) {
+    oop_runtime_init();
+    id pool = make_pool();
+    g_t11_desc_dict = nil;
+    Class key_class = class_create("T11DescKey", Object);
+    class_addMethod(key_class, sel("hash"), t11_desc_key_hash, OOP_OWNERSHIP_AUTO);
+    class_addMethod(key_class, sel("isEqual:"), t11_desc_key_equal, OOP_OWNERSHIP_AUTO);
+    class_addMethod(key_class, sel("copy"), t11_desc_key_copy, OOP_OWNERSHIP_AUTO);
+    class_addMethod(key_class, sel("description"), t11_desc_key_description,
+                    OOP_OWNERSHIP_AUTO);
+    id d = send(Dictionary, sel("new"));
+    id k = send(key_class, sel("new"));
+    id v = box_int(42);
+    dset(d, v, k);
+    send(k, sel("release"));                  /* dict holds the retained copy (self) */
+    send(v, sel("release"));                  /* dict is sole owner of the value */
+    g_t11_desc_dict = d;
+    id desc = send(d, sel("description"));
+    g_t11_desc_dict = nil;
+    /* Snapshot semantics: the description reflects the state at call start even
+       though the key's -description cleared the live dictionary. */
+    TEST_ASSERT(strcmp(string_cstr(desc), "{ K = 42; }") == 0);
+    TEST_ASSERT_INT_EQ(dcount(d), 0);
+    send(d, sel("release"));
+    send(pool, sel("drain"));
+}
+
+/* Value class whose -isEqual: clears a target dictionary, for snapshot isEqual:. */
+static id g_t11_ieq_dict;
+static int g_t11_ieq_calls;
+static id t11_ieq_value_is_equal(id self, Method _cmd, const id *args, size_t argc) {
+    (void)self; (void)_cmd; (void)argc;
+    g_t11_ieq_calls++;
+    if (g_t11_ieq_dict != nil) {
+        (void)send(g_t11_ieq_dict, sel("removeAllObjects"));
+    }
+    return send(box_bool(args[0] != nil), sel("autorelease"));
+}
+static void test_dictionary_is_equal_snapshot_reentrant_value(void) {
+    oop_runtime_init();
+    id pool = make_pool();
+    g_t11_ieq_dict = nil;
+    g_t11_ieq_calls = 0;
+    Class val_class = class_create("T11SnapEqualValue", Object);
+    class_addMethod(val_class, sel("isEqual:"), t11_ieq_value_is_equal, OOP_OWNERSHIP_AUTO);
+
+    /* Clearing the other dictionary during value comparison: two entries make
+       the old live-traversal implementation return false after the first. */
+    id d1 = send(Dictionary, sel("new"));
+    id d2 = send(Dictionary, sel("new"));
+    id k1 = skey("a"); id k2 = skey("b");
+    id v1a = send(val_class, sel("new")); id v1b = send(val_class, sel("new"));
+    id v2a = send(val_class, sel("new")); id v2b = send(val_class, sel("new"));
+    dset(d1, v1a, k1); dset(d1, v1b, k2);
+    dset(d2, v2a, k1); dset(d2, v2b, k2);
+    send(k1, sel("release")); send(k2, sel("release"));
+    send(v1a, sel("release")); send(v1b, sel("release"));
+    send(v2a, sel("release")); send(v2b, sel("release"));
+    g_t11_ieq_dict = d2;
+    id eq = send(d1, sel("isEqual:"), d2);
+    g_t11_ieq_dict = nil;
+    TEST_ASSERT(unbox_bool(eq));
+    TEST_ASSERT_INT_EQ(g_t11_ieq_calls, 2);
+    TEST_ASSERT_INT_EQ(dcount(d1), 2);
+    TEST_ASSERT_INT_EQ(dcount(d2), 0);
+
+    /* Clearing the receiver dictionary during value comparison: both snapshots
+       were retained beforehand, so equality still reflects call-start state. */
+    id d3 = send(Dictionary, sel("new"));
+    id d4 = send(Dictionary, sel("new"));
+    id k3 = skey("c"); id k4 = skey("d");
+    id v3a = send(val_class, sel("new")); id v3b = send(val_class, sel("new"));
+    id v4a = send(val_class, sel("new")); id v4b = send(val_class, sel("new"));
+    dset(d3, v3a, k3); dset(d3, v3b, k4);
+    dset(d4, v4a, k3); dset(d4, v4b, k4);
+    send(k3, sel("release")); send(k4, sel("release"));
+    send(v3a, sel("release")); send(v3b, sel("release"));
+    send(v4a, sel("release")); send(v4b, sel("release"));
+    g_t11_ieq_dict = d3;
+    id eq2 = send(d3, sel("isEqual:"), d4);
+    g_t11_ieq_dict = nil;
+    TEST_ASSERT(unbox_bool(eq2));
+    TEST_ASSERT_INT_EQ(g_t11_ieq_calls, 4);
+    TEST_ASSERT_INT_EQ(dcount(d3), 0);
+    TEST_ASSERT_INT_EQ(dcount(d4), 2);
+
+    send(d1, sel("release")); send(d2, sel("release"));
+    send(d3, sel("release")); send(d4, sel("release"));
+    send(pool, sel("drain"));
+}
+
+/* Key class whose -isEqual: clears the live dictionary mid-probe (fail-fast). */
+static id g_t11_mut_set_dict;
+static id t11_mut_set_hash(id self, Method _cmd, const id *args, size_t argc) {
+    (void)self; (void)_cmd; (void)args; (void)argc;
+    return send(box_ullong(3), sel("autorelease"));
+}
+static id t11_mut_set_equal(id self, Method _cmd, const id *args, size_t argc) {
+    (void)self; (void)_cmd; (void)args; (void)argc;
+    if (g_t11_mut_set_dict != nil) {
+        (void)send(g_t11_mut_set_dict, sel("removeAllObjects"));
+    }
+    return send(box_bool(true), sel("autorelease"));
+}
+static id t11_mut_set_copy(id self, Method _cmd, const id *args, size_t argc) {
+    (void)_cmd; (void)args; (void)argc;
+    return send(self, sel("retain"));
+}
+static void test_abort_dictionary_set_mutated_during_key_callback(void) {
+    oop_runtime_init();
+    id pool = make_pool();
+    (void)pool;
+    g_t11_mut_set_dict = nil;
+    Class key_class = class_create("T11MutSetKey", Object);
+    class_addMethod(key_class, sel("hash"), t11_mut_set_hash, OOP_OWNERSHIP_AUTO);
+    class_addMethod(key_class, sel("isEqual:"), t11_mut_set_equal, OOP_OWNERSHIP_AUTO);
+    class_addMethod(key_class, sel("copy"), t11_mut_set_copy, OOP_OWNERSHIP_AUTO);
+    id d = send(Dictionary, sel("new"));
+    id k = send(key_class, sel("new"));
+    id v1 = box_int(1);
+    id v2 = box_int(2);
+    dset(d, v1, k);
+    g_t11_mut_set_dict = d;
+    (void)send(d, sel("setObject:forKey:"), v2, k);
+    TEST_ASSERT(0);                           /* unreachable: must abort fail-fast */
+}
+
+static id g_t11_mut_get_dict;
+static id t11_mut_get_hash(id self, Method _cmd, const id *args, size_t argc) {
+    (void)self; (void)_cmd; (void)args; (void)argc;
+    return send(box_ullong(4), sel("autorelease"));
+}
+static id t11_mut_get_equal(id self, Method _cmd, const id *args, size_t argc) {
+    (void)self; (void)_cmd; (void)args; (void)argc;
+    if (g_t11_mut_get_dict != nil) {
+        (void)send(g_t11_mut_get_dict, sel("removeAllObjects"));
+    }
+    return send(box_bool(true), sel("autorelease"));
+}
+static id t11_mut_get_copy(id self, Method _cmd, const id *args, size_t argc) {
+    (void)_cmd; (void)args; (void)argc;
+    return send(self, sel("retain"));
+}
+static void test_abort_dictionary_get_mutated_during_key_callback(void) {
+    oop_runtime_init();
+    id pool = make_pool();
+    (void)pool;
+    g_t11_mut_get_dict = nil;
+    Class key_class = class_create("T11MutGetKey", Object);
+    class_addMethod(key_class, sel("hash"), t11_mut_get_hash, OOP_OWNERSHIP_AUTO);
+    class_addMethod(key_class, sel("isEqual:"), t11_mut_get_equal, OOP_OWNERSHIP_AUTO);
+    class_addMethod(key_class, sel("copy"), t11_mut_get_copy, OOP_OWNERSHIP_AUTO);
+    id d = send(Dictionary, sel("new"));
+    id k = send(key_class, sel("new"));
+    id v = box_int(1);
+    dset(d, v, k);
+    g_t11_mut_get_dict = d;
+    (void)dget(d, k);
+    TEST_ASSERT(0);                           /* unreachable: must abort fail-fast */
+}
 static void test_abort_dictionary_nil_value(void) {
     oop_runtime_init();
     id d = send(Dictionary, sel("new")); id k = skey("k");
@@ -271,6 +455,14 @@ void oop_register_dictionary_tests(void) {
                  test_dictionary_remove_all_breaks_retain_cycle, 0);
     oop_test_add("dictionary_remove_all_reentrant_insert",
                  test_dictionary_remove_all_reentrant_insert, 0);
+    oop_test_add("dictionary_description_snapshot_reentrant_clear",
+                 test_dictionary_description_snapshot_reentrant_clear, 0);
+    oop_test_add("dictionary_is_equal_snapshot_reentrant_value",
+                 test_dictionary_is_equal_snapshot_reentrant_value, 0);
+    oop_test_add("abort_dictionary_set_mutated_during_key_callback",
+                 test_abort_dictionary_set_mutated_during_key_callback, 1);
+    oop_test_add("abort_dictionary_get_mutated_during_key_callback",
+                 test_abort_dictionary_get_mutated_during_key_callback, 1);
     oop_test_add("abort_dictionary_nil_value", test_abort_dictionary_nil_value, 1);
     oop_test_add("abort_dictionary_nil_key", test_abort_dictionary_nil_key, 1);
 }

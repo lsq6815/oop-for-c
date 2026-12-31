@@ -678,15 +678,19 @@ static void qa_containers_null_and_dict_keys(void) {
     TEST_ASSERT_PTR_EQ(send(d, sel("objectForKey:"), probeNameBang), nil);
     TEST_ASSERT_INT_EQ(qa_dict_count(d), 2);
 
-    /* Same value object written twice to the same key, then overwritten. */
+    /* Same value object written twice to the same key, then overwritten.
+       Drop the caller's +1 before the repeated write so the dictionary is
+       the sole owner; a release-old-before-retain-new bug would deallocate it. */
     id ksame = string_from_cstr("same");
     id tsame = send(tracked, sel("new"));
     qa_set(d, tsame, ksame);
-    qa_set(d, tsame, ksame);
+    send(tsame, sel("release"));              /* dictionary is now sole owner */
     TEST_ASSERT_INT_EQ(g_qa_deallocs, 2);
+    TEST_ASSERT(unbox_ullong(send(tsame, sel("retainCount"))) == 1);
+    qa_set(d, tsame, ksame);
+    TEST_ASSERT_INT_EQ(g_qa_deallocs, 2);     /* still alive; repeated write is safe */
     TEST_ASSERT_PTR_EQ(send(d, sel("objectForKey:"), ksame), tsame);
-    send(tsame, sel("release"));
-    TEST_ASSERT_INT_EQ(g_qa_deallocs, 2); /* dict still holds tsame */
+    TEST_ASSERT(unbox_ullong(send(tsame, sel("retainCount"))) == 1);
     id tsame2 = send(tracked, sel("new"));
     qa_set(d, tsame2, ksame);
     TEST_ASSERT_INT_EQ(g_qa_deallocs, 3); /* old value released */

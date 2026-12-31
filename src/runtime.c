@@ -94,7 +94,7 @@ static Class create_class_pair(const char *name, Class superclass) {
     }
 
     Class meta = new_class_raw(meta_name, ObjectMeta, object_getClass(superclass),
-                               OOP_CLASS_METACLASS, 0);
+                               OOP_CLASS_METACLASS, sizeof(struct oop_class));
     free(meta_name);
     Class cls = new_class_raw(name, meta, superclass, 0, 0);
     ((struct oop_class *)cls)->isa_metaclass = meta;
@@ -263,6 +263,7 @@ void class_finalize(Class cls) {
     require_class(cls, "class_finalize");
     struct oop_class *c = (struct oop_class *)cls;
     if (c->class_flags & OOP_CLASS_METACLASS) {
+        c->instance_size = sizeof(struct oop_class);
         c->class_flags |= OOP_CLASS_FINALIZED;
         return;
     }

@@ -6,64 +6,135 @@
 static id make_pool(void) { return send(send(AutoreleasePool, sel("alloc")), sel("init")); }
 static int num_eq(id a, id b) { return unbox_bool(send(a, sel("isEqual:"), b)); }
 static unsigned long long num_hash(id a) { return unbox_ullong(send(a, sel("hash"))); }
+static int num_eq_release(id a, id b) {
+    int result = num_eq(a, b);
+    send(a, sel("release"));
+    send(b, sel("release"));
+    return result;
+}
+static unsigned long long num_hash_release(id a) {
+    unsigned long long hash = num_hash(a);
+    send(a, sel("release"));
+    return hash;
+}
 
 static void test_integer_boxes_roundtrip(void) {
     oop_runtime_init();
-    TEST_ASSERT_INT_EQ(unbox_int(box_int(-42)), -42);
-    TEST_ASSERT_INT_EQ(unbox_short(box_short(-7)), -7);
-    TEST_ASSERT_INT_EQ(unbox_ushort(box_ushort(65535)), 65535);
-    TEST_ASSERT_INT_EQ(unbox_uint(box_uint(4000000000u)), 4000000000u);
-    TEST_ASSERT_INT_EQ(unbox_long(box_long(-123456L)), -123456L);
-    TEST_ASSERT(unbox_ulong(box_ulong(ULONG_MAX)) == ULONG_MAX);
-    TEST_ASSERT(unbox_llong(box_llong(LLONG_MIN)) == LLONG_MIN);
-    TEST_ASSERT(unbox_ullong(box_ullong(ULLONG_MAX)) == ULLONG_MAX);
-    TEST_ASSERT(unbox_bool(box_bool(true)) == true);
-    TEST_ASSERT(unbox_bool(box_bool(false)) == false);
+    id n;
+    n = box_int(-42);
+    TEST_ASSERT_INT_EQ(unbox_int(n), -42);
+    send(n, sel("release"));
+    n = box_short(-7);
+    TEST_ASSERT_INT_EQ(unbox_short(n), -7);
+    send(n, sel("release"));
+    n = box_ushort(65535);
+    TEST_ASSERT_INT_EQ(unbox_ushort(n), 65535);
+    send(n, sel("release"));
+    n = box_uint(4000000000u);
+    TEST_ASSERT_INT_EQ(unbox_uint(n), 4000000000u);
+    send(n, sel("release"));
+    n = box_long(-123456L);
+    TEST_ASSERT_INT_EQ(unbox_long(n), -123456L);
+    send(n, sel("release"));
+    n = box_ulong(ULONG_MAX);
+    TEST_ASSERT(unbox_ulong(n) == ULONG_MAX);
+    send(n, sel("release"));
+    n = box_llong(LLONG_MIN);
+    TEST_ASSERT(unbox_llong(n) == LLONG_MIN);
+    send(n, sel("release"));
+    n = box_ullong(ULLONG_MAX);
+    TEST_ASSERT(unbox_ullong(n) == ULLONG_MAX);
+    send(n, sel("release"));
+    n = box_bool(true);
+    TEST_ASSERT(unbox_bool(n) == true);
+    send(n, sel("release"));
+    n = box_bool(false);
+    TEST_ASSERT(unbox_bool(n) == false);
+    send(n, sel("release"));
 }
 static void test_float_and_conversions(void) {
     oop_runtime_init();
-    TEST_ASSERT(unbox_double(box_double(3.25)) == 3.25);
-    TEST_ASSERT(unbox_float(box_float(1.5f)) == 1.5f);
-    TEST_ASSERT(unbox_bool(box_double(0.0)) == false);
-    TEST_ASSERT(unbox_bool(box_double(2.5)) == true);
-    TEST_ASSERT(unbox_double(box_bool(true)) == 1.0);
-    TEST_ASSERT_INT_EQ(unbox_int(box_uint(0xFFFFFFFFu)), -1);
-    TEST_ASSERT_INT_EQ(unbox_int(box_double(1e30)), INT_MAX);
-    TEST_ASSERT_INT_EQ(unbox_int(box_double(-1e30)), INT_MIN);
-    TEST_ASSERT(unbox_uint(box_double(-5.0)) == 0u);
-    TEST_ASSERT(unbox_ullong(box_double(-5.0)) == 0ULL);
-    TEST_ASSERT(unbox_ullong(box_double(1e30)) == ULLONG_MAX);
-    TEST_ASSERT_INT_EQ(unbox_int(box_double(3.9)), 3);
-    TEST_ASSERT_INT_EQ(unbox_int(box_double(-3.9)), -3);
+    id n;
+    n = box_double(3.25);
+    TEST_ASSERT(unbox_double(n) == 3.25);
+    send(n, sel("release"));
+    n = box_float(1.5f);
+    TEST_ASSERT(unbox_float(n) == 1.5f);
+    send(n, sel("release"));
+    n = box_double(0.0);
+    TEST_ASSERT(unbox_bool(n) == false);
+    send(n, sel("release"));
+    n = box_double(2.5);
+    TEST_ASSERT(unbox_bool(n) == true);
+    send(n, sel("release"));
+    n = box_bool(true);
+    TEST_ASSERT(unbox_double(n) == 1.0);
+    send(n, sel("release"));
+    n = box_uint(0xFFFFFFFFu);
+    TEST_ASSERT_INT_EQ(unbox_int(n), -1);
+    send(n, sel("release"));
+    n = box_double(1e30);
+    TEST_ASSERT_INT_EQ(unbox_int(n), INT_MAX);
+    TEST_ASSERT(unbox_ullong(n) == ULLONG_MAX);
+    send(n, sel("release"));
+    n = box_double(-1e30);
+    TEST_ASSERT_INT_EQ(unbox_int(n), INT_MIN);
+    send(n, sel("release"));
+    n = box_double(-5.0);
+    TEST_ASSERT(unbox_uint(n) == 0u);
+    TEST_ASSERT(unbox_ullong(n) == 0ULL);
+    send(n, sel("release"));
+    n = box_double(3.9);
+    TEST_ASSERT_INT_EQ(unbox_int(n), 3);
+    send(n, sel("release"));
+    n = box_double(-3.9);
+    TEST_ASSERT_INT_EQ(unbox_int(n), -3);
+    send(n, sel("release"));
     volatile double z = 0.0; double nan = z / z;
-    TEST_ASSERT_INT_EQ(unbox_int(box_double(nan)), 0);
-    TEST_ASSERT(unbox_float(box_double(1e300)) == FLT_MAX);
-    TEST_ASSERT(unbox_float(box_double(-1e300)) == -FLT_MAX);
-    float nf = unbox_float(box_double(nan));
+    n = box_double(nan);
+    TEST_ASSERT_INT_EQ(unbox_int(n), 0);
+    float nf = unbox_float(n);
     TEST_ASSERT(nf != nf);
+    send(n, sel("release"));
+    n = box_double(1e300);
+    TEST_ASSERT(unbox_float(n) == FLT_MAX);
+    send(n, sel("release"));
+    n = box_double(-1e300);
+    TEST_ASSERT(unbox_float(n) == -FLT_MAX);
+    send(n, sel("release"));
     double inf = 1.0 / z;
-    float pf = unbox_float(box_double(inf));
-    float mf = unbox_float(box_double(-inf));
+    n = box_double(inf);
+    float pf = unbox_float(n);
     TEST_ASSERT(pf > FLT_MAX);
+    send(n, sel("release"));
+    n = box_double(-inf);
+    float mf = unbox_float(n);
     TEST_ASSERT(mf < -FLT_MAX);
-    TEST_ASSERT(unbox_ullong(box_llong(-1)) == ULLONG_MAX);
-    TEST_ASSERT(unbox_llong(box_ullong(ULLONG_MAX)) == -1);
+    send(n, sel("release"));
+    n = box_llong(-1);
+    TEST_ASSERT(unbox_ullong(n) == ULLONG_MAX);
+    send(n, sel("release"));
+    n = box_ullong(ULLONG_MAX);
+    TEST_ASSERT(unbox_llong(n) == -1);
+    send(n, sel("release"));
 }
 static void test_number_equality_and_hash(void) {
     oop_runtime_init();
     id pool = make_pool();
-    TEST_ASSERT(num_eq(box_int(1), box_double(1.0)));
-    TEST_ASSERT_INT_EQ(num_hash(box_int(1)), num_hash(box_double(1.0)));
-    TEST_ASSERT(!num_eq(box_int(1), box_double(1.5)));
-    TEST_ASSERT(!num_eq(box_llong(9007199254740993LL), box_double(9007199254740992.0)));
-    TEST_ASSERT(!num_eq(box_ullong(ULLONG_MAX), box_llong(-1)));
-    TEST_ASSERT(num_eq(box_double(-0.0), box_int(0)));
-    TEST_ASSERT_INT_EQ(num_hash(box_double(-0.0)), num_hash(box_int(0)));
-    TEST_ASSERT(num_eq(box_ullong(9223372036854775808ULL), box_double(9223372036854775808.0)));
-    TEST_ASSERT_INT_EQ(num_hash(box_ullong(9223372036854775808ULL)), num_hash(box_double(9223372036854775808.0)));
+    TEST_ASSERT(num_eq_release(box_int(1), box_double(1.0)));
+    TEST_ASSERT_INT_EQ(num_hash_release(box_int(1)), num_hash_release(box_double(1.0)));
+    TEST_ASSERT(!num_eq_release(box_int(1), box_double(1.5)));
+    TEST_ASSERT(!num_eq_release(box_llong(9007199254740993LL), box_double(9007199254740992.0)));
+    TEST_ASSERT(!num_eq_release(box_ullong(ULLONG_MAX), box_llong(-1)));
+    TEST_ASSERT(num_eq_release(box_double(-0.0), box_int(0)));
+    TEST_ASSERT_INT_EQ(num_hash_release(box_double(-0.0)), num_hash_release(box_int(0)));
+    TEST_ASSERT(num_eq_release(box_ullong(9223372036854775808ULL), box_double(9223372036854775808.0)));
+    TEST_ASSERT_INT_EQ(num_hash_release(box_ullong(9223372036854775808ULL)),
+                       num_hash_release(box_double(9223372036854775808.0)));
     volatile double z = 0.0; double nan = z / z; id n = box_double(nan);
     TEST_ASSERT(!num_eq(n, n));
-    TEST_ASSERT(!num_eq(box_int(1), nil));
+    send(n, sel("release"));
+    TEST_ASSERT(!num_eq_release(box_int(1), nil));
     send(pool, sel("drain"));
 }
 static void test_number_copy_returns_same_retained(void) {

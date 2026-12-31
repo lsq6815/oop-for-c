@@ -41,6 +41,11 @@ static void test_builtin_classes_graph(void) {
     TEST_ASSERT_PTR_EQ(class_getSuperclass(class_getMetaclass(Number)), class_getMetaclass(Value));
     TEST_ASSERT(strcmp(class_getName(class_getMetaclass(Number)), "NumberMeta") == 0);
     TEST_ASSERT_PTR_EQ(object_getClass(class_getMetaclass(Number)), ObjectMeta);
+    TEST_ASSERT(class_getInstanceSize(ObjectMeta) > 0);
+    TEST_ASSERT_INT_EQ(class_getInstanceSize(class_getMetaclass(Number)),
+                       class_getInstanceSize(ObjectMeta));
+    TEST_ASSERT_INT_EQ(class_getInstanceSize(class_getMetaclass(String)),
+                       class_getInstanceSize(ObjectMeta));
 }
 
 static void test_selector_interning_and_arity(void) {
@@ -66,6 +71,10 @@ static void test_class_create_user_class(void) {
     TEST_ASSERT_PTR_EQ(class_getSuperclass(class_getMetaclass(p)), ObjectMeta);
     TEST_ASSERT_PTR_EQ(class_getSuperclass(class_getMetaclass(p)), object_getClass(Object));
     TEST_ASSERT(object_getClass(p) != p);
+    TEST_ASSERT(class_getInstanceSize(ObjectMeta) > 0);
+    TEST_ASSERT_INT_EQ(class_getInstanceSize(class_getMetaclass(p)),
+                       class_getInstanceSize(ObjectMeta));
+    TEST_ASSERT(class_getInstanceSize(class_getMetaclass(p)) > 0);
 }
 
 static void test_abort_duplicate_class(void) {

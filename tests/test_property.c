@@ -56,10 +56,13 @@ static void test_property_strong_setter_and_autocleanup(void) {
     id t2 = send(tracked, sel("new"));
     send(h, sel("setValue:"), t2);            /* replaces t: one dealloc */
     TEST_ASSERT_INT_EQ(g_p8_deallocs, 1);
-    send(h, sel("setValue:"), t2);            /* same pointer again: no-op */
+    send(t2, sel("release"));                 /* property is now sole owner of t2 */
     TEST_ASSERT_INT_EQ(g_p8_deallocs, 1);
-    send(t2, sel("release"));
+    TEST_ASSERT(unbox_ullong(send(t2, sel("retainCount"))) == 1);
+    send(h, sel("setValue:"), t2);            /* same pointer, sole owner: must not release before retain */
     TEST_ASSERT_INT_EQ(g_p8_deallocs, 1);
+    TEST_ASSERT_PTR_EQ(send(h, sel("value")), t2);
+    TEST_ASSERT(unbox_ullong(send(t2, sel("retainCount"))) == 1);
     send(h, sel("setValue:"), nil);           /* clear releases t2 */
     TEST_ASSERT_INT_EQ(g_p8_deallocs, 2);
     TEST_ASSERT_PTR_EQ(send(h, sel("value")), nil);

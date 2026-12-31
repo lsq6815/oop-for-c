@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 id oop_alloc_raw(Class cls) {
     struct oop_class *c = (struct oop_class *)cls;
@@ -310,11 +311,17 @@ static id obj_copy(id self, Method _cmd, const id *args, size_t argc) {
 
 static id obj_description(id self, Method _cmd, const id *args, size_t argc) {
     (void)_cmd; (void)args; (void)argc;
-    char buf[128];
-    snprintf(buf, sizeof buf, "<%s: 0x%llx>",
-             class_getName(object_getClass(self)),
+    const char *name = class_getName(object_getClass(self));
+    size_t name_len = strlen(name);
+    if (name_len > SIZE_MAX - 40) oop_fatal("description: class name too long");
+    size_t size = name_len + 40;
+    char *buf = malloc(size);
+    if (!buf) oop_fatal("out of memory formatting description");
+    snprintf(buf, size, "<%s: 0x%llx>", name,
              (unsigned long long)(uintptr_t)self);
-    return oop_autorelease_return(string_from_cstr(buf));
+    id result = string_from_cstr(buf);
+    free(buf);
+    return oop_autorelease_return(result);
 }
 
 void oop_object_install(void) {

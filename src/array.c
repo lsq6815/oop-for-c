@@ -36,13 +36,17 @@ static void reserve(struct oop_array *a, size_t need) {
 static id array_init(id self, Method _cmd, const id *args, size_t argc) {
     (void)_cmd; (void)args; (void)argc;
     struct oop_array *a = as_array(self, "init");
-    for (size_t i = 0; i < a->count; i++) {
-        oop_release_raw(a->items[i]);
-    }
-    free(a->items);
+    oop_retain_raw(self);
+    id *old_items = a->items;
+    size_t old_count = a->count;
     a->items = NULL;
     a->count = 0;
     a->capacity = 0;
+    for (size_t i = 0; i < old_count; i++) {
+        oop_release_raw(old_items[i]);
+    }
+    free(old_items);
+    oop_release_raw(self);
     return self;
 }
 
@@ -104,10 +108,19 @@ static id array_remove_object_at_index(id self, Method _cmd, const id *args, siz
 static id array_remove_all_objects(id self, Method _cmd, const id *args, size_t argc) {
     (void)_cmd; (void)args; (void)argc;
     struct oop_array *a = as_array(self, "removeAllObjects");
-    for (size_t i = 0; i < a->count; i++) {
-        oop_release_raw(a->items[i]);
-    }
+    /* Keep self alive while element deallocs run; detach first so a reentrant
+       call sees an empty array and cannot release the same element twice. */
+    oop_retain_raw(self);
+    id *old_items = a->items;
+    size_t old_count = a->count;
+    a->items = NULL;
     a->count = 0;
+    a->capacity = 0;
+    for (size_t i = 0; i < old_count; i++) {
+        oop_release_raw(old_items[i]);
+    }
+    free(old_items);
+    oop_release_raw(self);
     return nil;
 }
 
@@ -188,13 +201,15 @@ static id array_copy(id self, Method _cmd, const id *args, size_t argc) {
 static id array_dealloc(id self, Method _cmd, const id *args, size_t argc) {
     (void)args; (void)argc;
     struct oop_array *a = (struct oop_array *)self;
-    for (size_t i = 0; i < a->count; i++) {
-        oop_release_raw(a->items[i]);
-    }
-    free(a->items);
+    id *old_items = a->items;
+    size_t old_count = a->count;
     a->items = NULL;
     a->count = 0;
     a->capacity = 0;
+    for (size_t i = 0; i < old_count; i++) {
+        oop_release_raw(old_items[i]);
+    }
+    free(old_items);
     return sendSuper(self, _cmd, sel("dealloc"));
 }
 

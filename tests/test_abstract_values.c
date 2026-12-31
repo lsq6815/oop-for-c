@@ -13,7 +13,13 @@ static void test_descriptions(void) {
     Class thing = class_create("T7Thing", Object);
     id o = send(thing, sel("new"));
     const char *od = desc_cstr(o);
-    TEST_ASSERT(strstr(od, "T7Thing") != NULL);
+    const char *prefix = "<T7Thing: 0x";
+    TEST_ASSERT(strncmp(od, prefix, strlen(prefix)) == 0);
+    const char *hex = od + strlen(prefix);
+    TEST_ASSERT(*hex != '\0');
+    while ((*hex >= '0' && *hex <= '9') || (*hex >= 'a' && *hex <= 'f')) hex++;
+    TEST_ASSERT(*hex == '>');
+    TEST_ASSERT(hex[1] == '\0');
     send(o, sel("release"));
     id n = box_int(-42); TEST_ASSERT(strcmp(desc_cstr(n), "-42") == 0); send(n, sel("release"));
     n = box_double(1.5); TEST_ASSERT(strcmp(desc_cstr(n), "1.5") == 0); send(n, sel("release"));
@@ -21,6 +27,26 @@ static void test_descriptions(void) {
     id p = box_ptr((void *)(uintptr_t)0x1234); TEST_ASSERT(strcmp(desc_cstr(p), "0x1234") == 0); send(p, sel("release"));
     p = box_ptr(NULL); TEST_ASSERT(strcmp(desc_cstr(p), "0x0") == 0); send(p, sel("release"));
     TEST_ASSERT(strcmp(desc_cstr(null_object()), "<Null>") == 0);
+    send(pool, sel("drain"));
+}
+static void test_long_class_description(void) {
+    oop_runtime_init();
+    id pool = make_pool();
+    char name[201];
+    memset(name, 'A', 200);
+    memcpy(name, "T7Long", 6);
+    name[200] = '\0';
+    Class long_class = class_create(name, Object);
+    id o = send(long_class, sel("new"));
+    const char *d = desc_cstr(o);
+    size_t name_len = strlen(name);
+    TEST_ASSERT(d[0] == '<');
+    TEST_ASSERT(strncmp(d + 1, name, name_len) == 0);
+    TEST_ASSERT(strncmp(d + 1 + name_len, ": 0x", 4) == 0);
+    size_t len = strlen(d);
+    TEST_ASSERT(len > name_len);
+    TEST_ASSERT(d[len - 1] == '>');
+    send(o, sel("release"));
     send(pool, sel("drain"));
 }
 static void test_value_required_selectors_pass(void) {
@@ -78,6 +104,7 @@ static void test_abort_value_missing_description(void) {
 
 void oop_register_abstract_values_tests(void) {
     oop_test_add("descriptions", test_descriptions, 0);
+    oop_test_add("long_class_description", test_long_class_description, 0);
     oop_test_add("value_required_selectors_pass", test_value_required_selectors_pass, 0);
     oop_test_add("value_subclass_property_layout", test_value_subclass_property_layout, 0);
     oop_test_add("abort_value_missing_description", test_abort_value_missing_description, 1);

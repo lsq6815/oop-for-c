@@ -91,9 +91,22 @@ static struct oop_dict_entry *dict_find(struct oop_dictionary *d, id key, uint64
     return NULL;
 }
 
-static void dict_release_all(struct oop_dictionary *d, int clear_slots) {
-    for (size_t i = 0; i < d->capacity; i++) {
-        struct oop_dict_entry *e = &d->entries[i];
+/* Detaches the whole table so reentrant dictionary access sees an empty table. */
+static void dict_detach(struct oop_dictionary *d,
+                        struct oop_dict_entry **out_entries,
+                        size_t *out_capacity) {
+    *out_entries = d->entries;
+    *out_capacity = d->capacity;
+    d->entries = NULL;
+    d->capacity = 0;
+    d->count = 0;
+    d->tombs = 0;
+}
+
+/* Releases all FULL entries in a detached snapshot and frees its buffer. */
+static void dict_discard_snapshot(struct oop_dict_entry *entries, size_t capacity) {
+    for (size_t i = 0; i < capacity; i++) {
+        struct oop_dict_entry *e = &entries[i];
         if (e->state == OOP_DICT_FULL) {
             id key = e->key;
             id value = e->value;
@@ -103,26 +116,20 @@ static void dict_release_all(struct oop_dictionary *d, int clear_slots) {
             e->hash = 0;
             oop_release_raw(key);
             oop_release_raw(value);
-        } else if (clear_slots) {
-            e->state = OOP_DICT_EMPTY;
-            e->key = nil;
-            e->value = nil;
-            e->hash = 0;
         }
     }
-    d->count = 0;
-    d->tombs = 0;
+    free(entries);
 }
 
 static id dictionary_init(id self, Method _cmd, const id *args, size_t argc) {
     (void)_cmd; (void)args; (void)argc;
     struct oop_dictionary *d = as_dictionary(self, "init");
-    dict_release_all(d, 1);
-    free(d->entries);
-    d->entries = NULL;
-    d->capacity = 0;
-    d->count = 0;
-    d->tombs = 0;
+    oop_retain_raw(self);
+    struct oop_dict_entry *old_entries = NULL;
+    size_t old_capacity = 0;
+    dict_detach(d, &old_entries, &old_capacity);
+    dict_discard_snapshot(old_entries, old_capacity);
+    oop_release_raw(self);
     return self;
 }
 
@@ -212,7 +219,14 @@ static id dictionary_remove_object_for_key(id self, Method _cmd, const id *args,
 static id dictionary_remove_all_objects(id self, Method _cmd, const id *args, size_t argc) {
     (void)_cmd; (void)args; (void)argc;
     struct oop_dictionary *d = as_dictionary(self, "removeAllObjects");
-    dict_release_all(d, 1);
+    /* Keep self alive while keys/values deallocate; detach first so reentrant
+       operations see an empty dictionary. */
+    oop_retain_raw(self);
+    struct oop_dict_entry *old_entries = NULL;
+    size_t old_capacity = 0;
+    dict_detach(d, &old_entries, &old_capacity);
+    dict_discard_snapshot(old_entries, old_capacity);
+    oop_release_raw(self);
     return nil;
 }
 
@@ -310,10 +324,10 @@ static id dictionary_copy(id self, Method _cmd, const id *args, size_t argc) {
 static id dictionary_dealloc(id self, Method _cmd, const id *args, size_t argc) {
     (void)args; (void)argc;
     struct oop_dictionary *d = (struct oop_dictionary *)self;
-    dict_release_all(d, 0);
-    free(d->entries);
-    d->entries = NULL;
-    d->capacity = 0;
+    struct oop_dict_entry *old_entries = NULL;
+    size_t old_capacity = 0;
+    dict_detach(d, &old_entries, &old_capacity);
+    dict_discard_snapshot(old_entries, old_capacity);
     return sendSuper(self, _cmd, sel("dealloc"));
 }
 

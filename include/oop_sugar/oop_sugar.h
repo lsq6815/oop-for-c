@@ -66,6 +66,10 @@ static inline int oop_sugar_detail_string_byte_at(id str, size_t index) {
     return oop_sugar_detail_int_or_zero(result);
 }
 
+static inline id oop_sugar_detail_pool_new(void) {
+    return send(send(AutoreleasePool, sel("alloc")), sel("init"));
+}
+
 #endif
 /** @endcond */
 
@@ -341,6 +345,44 @@ static inline int oop_sugar_detail_string_byte_at(id str, size_t index) {
  * @warning Aborts via `oop_fatal` when `other` is `nil` or not a `String` with non-`nil` `str`.
  */
 #define STRING_APPEND_STRING(str, other) ((void)send((str), sel("appendString:"), (other)))
+
+/**
+ * @brief Begin an autorelease pool lifetime in the current `{ ... }` block (statement macro).
+ *
+ * Write as `POOL_NEW;`. Declares a block-local `id oop_sugar_pool_local` initialized via
+ * `alloc` + `init` on `AutoreleasePool` (+1, pushed onto the runtime pool stack) so callers do not
+ * have to invent a variable name. Pair with exactly one `POOL_DRAIN;` in the same `{ ... }` scope.
+ *
+ * Nesting rule: wrap each nested pool lifetime in its own `{ ... }` block so the inner
+ * `oop_sugar_pool_local` shadows the outer one cleanly. Sequential pools in the same function must
+ * also use separate `{ ... }` blocks (avoiding C redeclaration in the same scope). Do not define
+ * your own variable named `oop_sugar_pool_local` in blocks using this macro. Never call `release`
+ * on a pool (the runtime aborts on pool `-release`).
+ *
+ * Lifetime rule (ISO C11 limitation): do not `return` or `goto` out of the block between
+ * `POOL_NEW;` and `POOL_DRAIN;` — C cannot run cleanup on early function exit. Skipping
+ * `POOL_DRAIN;` leaves the pool active on the stack, causing a later outer pool `drain` to abort
+ * via `oop_fatal`. Retain or copy escaping results into an outer variable before leaving the block
+ * and `return` afterwards.
+ *
+ * @warning Aborts via `oop_fatal` on lifecycle misuse (e.g. non-top pool drain after early exit).
+ */
+#define POOL_NEW id oop_sugar_pool_local = oop_sugar_detail_pool_new()
+
+/**
+ * @brief Drain and destroy the pool opened by the paired `POOL_NEW;` (statement macro).
+ *
+ * Write as `POOL_DRAIN;`. Sends `-drain` to the block-local `oop_sugar_pool_local` (pops it from
+ * the pool stack, releases pooled autoreleased objects, and releases the pool's own +1 reference,
+ * destroying the pool) and then assigns `nil` to `oop_sugar_pool_local`. A second `POOL_DRAIN;` in
+ * the same scope is therefore a safe no-op on `nil`. Must only be written in the lexical scope of
+ * its matching `POOL_NEW;` (using it outside that scope fails to compile).
+ */
+#define POOL_DRAIN                                                                                 \
+    do {                                                                                           \
+        (void)send(oop_sugar_pool_local, sel("drain"));                                            \
+        oop_sugar_pool_local = nil;                                                                \
+    } while (0)
 
 /** @} */
 

@@ -252,12 +252,18 @@ def check_test_registration(root: Path) -> list:
     return errors
 
 
+def public_headers_text(root: Path) -> str:
+    """Concatenate all public headers under include/oop/ (umbrella header plus domain sub-headers)."""
+    headers_dir = Path(root) / "include" / "oop"
+    return "\n".join(_read_utf8(p) for p in sorted(headers_dir.glob("*.h")))
+
+
 def check_imp_typedef(text: str) -> list:
     code = strip_c_comments(text)
     if _IMP_TYPEDEF_RE.search(code):
         return []
     return [
-        "include/oop/oop.h:1: IMP typedef must be "
+        "include/oop/: IMP typedef must be "
         "id (*)(id self, Method cmd, const id *args, size_t argc)"
     ]
 
@@ -313,7 +319,7 @@ def main(argv: list | None = None) -> int:
     for rel in rels:
         diagnostics.extend(check_source_text(rel, _read_utf8(ROOT / rel)))
     diagnostics.extend(check_test_registration(ROOT))
-    diagnostics.extend(check_imp_typedef(_read_utf8(ROOT / "include" / "oop" / "oop.h")))
+    diagnostics.extend(check_imp_typedef(public_headers_text(ROOT)))
     diagnostics.extend(check_cmake_invariants(_read_utf8(ROOT / "CMakeLists.txt")))
 
     for item in diagnostics:

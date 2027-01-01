@@ -161,7 +161,7 @@ The full reference is built with [Doxygen](https://www.doxygen.com/) and publish
 
 It has two parts:
 
-- **C Runtime API**: generated from Doxygen comments in `include/oop/oop.h`, grouped into modules (types, class lifecycle, selectors, methods, properties, messaging, boxing, value entry points).
+- **C Runtime API**: generated from Doxygen comments in the public domain headers under `include/oop/` (re-exported by `include/oop/oop.h`), grouped into modules (types, class lifecycle, selectors, methods, properties, messaging, boxing, value entry points).
 - **Built-in class selector manual**: English Markdown pages in `docs/api/` compiled into the same site navigation. Because built-in methods like `addObject:` or `setObject:forKey:` are invoked via `send` selectors rather than C functions, their exact selector strings, `args` layout, +1/+0 ownership, and abort conditions are documented there.
 
 To generate locally (requires `doxygen`; install `graphviz` as well for diagrams):
@@ -178,7 +178,8 @@ Output goes to `build/docs/html/index.html` (inside `build/`, never committed). 
 
 | Path | Contents |
 |---|---|
-| `include/oop/oop.h` | The only public header: types, class globals, runtime API, boxing and string entry points (with Doxygen comments) |
+| `include/oop/oop.h` | Umbrella header — the only public header user code needs to include (`<oop/oop.h>`); pulls in the domain sub-headers below |
+| `include/oop/oop_types.h`, `oop_class.h`, `oop_method.h`, `oop_property.h`, `oop_message.h`, `oop_value.h` | Public declarations split by domain (types/IMP/constants, classes/lifecycle, selectors/methods, properties, `send`, boxing/string entry points) with Doxygen comments; included via `oop.h`, never included directly |
 | `docs/Doxyfile` | Doxygen configuration for HTML generation (`build/docs/html`, warnings as errors) |
 | `docs/api/` | English selector reference and MRC/memory rules pages integrated into the Doxygen site |
 | `src/oop_internal.h` | Private structs and internal helpers shared by `src/core/` and `src/stdlib/` |

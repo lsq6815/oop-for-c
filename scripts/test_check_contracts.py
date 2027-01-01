@@ -127,6 +127,18 @@ class RepoInvariantTests(unittest.TestCase):
         self.assertEqual(cc.check_imp_typedef(good_imp), [])
         self.assertTrue(cc.check_imp_typedef(good_imp.replace("Method cmd", "Method _cmd")))
 
+    def test_imp_typedef_found_in_public_subheader(self) -> None:
+        good_imp = "typedef id (*IMP)(id self, Method cmd, const id *args, size_t argc);"
+        with tempfile.TemporaryDirectory() as tmp:
+            inc_dir = Path(tmp) / "include" / "oop"
+            inc_dir.mkdir(parents=True)
+            (inc_dir / "oop.h").write_text('#include "oop_types.h"\n', encoding="utf-8")
+            sub = inc_dir / "oop_types.h"
+            sub.write_text(good_imp + "\n", encoding="utf-8")
+            self.assertEqual(cc.check_imp_typedef(cc.public_headers_text(Path(tmp))), [])
+            sub.write_text(good_imp.replace("Method cmd", "Method _cmd"), encoding="utf-8")
+            self.assertTrue(cc.check_imp_typedef(cc.public_headers_text(Path(tmp))))
+
 
 if __name__ == "__main__":
     unittest.main()

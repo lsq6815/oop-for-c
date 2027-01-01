@@ -161,7 +161,7 @@ int main(void) {
 
 文档站包含两部分：
 
-- **C 运行时 API**：来自 `include/oop/oop.h` 里的 Doxygen 注释，按模块分组（类型、建类与定型、选择器、方法、属性、消息派发、装箱、值入口）。
+- **C 运行时 API**：来自 `include/oop/` 下公开领域头里的 Doxygen 注释（统一由 `include/oop/oop.h` 包含导出），按模块分组（类型、建类与定型、选择器、方法、属性、消息派发、装箱、值入口）。
 - **内置类 Selector 手册**：`docs/api/` 下的 Markdown 页面，收进同一个 Doxygen 站点导航。因为 `addObject:`、`setObject:forKey:` 等内置方法是通过 `send` 选择器调用的，Doxygen 扫描 C 函数原型看不到它们，所以精确的选择器字符串、`args` 顺序、+1/+0 所有权和 abort 条件都在这部分里查。
 
 本地生成（需要安装 `doxygen`；图表需要 `graphviz` 的 `dot`）：
@@ -178,7 +178,8 @@ cmake --build build --target docs
 
 | 路径 | 内容 |
 |---|---|
-| `include/oop/oop.h` | 唯一公开头文件：类型、类全局变量、运行时 API、装箱和 String 入口（含 Doxygen 注释） |
+| `include/oop/oop.h` | 伞头（umbrella header）——用户唯一需要包含的头文件（`<oop/oop.h>`），统一引入下面的领域子头 |
+| `include/oop/oop_types.h`、`oop_class.h`、`oop_method.h`、`oop_property.h`、`oop_message.h`、`oop_value.h` | 按领域拆分的公开声明子头（类型/IMP/常量、类与生命周期、选择器与方法、属性、`send`、装箱与 String 入口），均含 Doxygen 注释；由 `oop.h` 包含，外部不直接包含 |
 | `docs/Doxyfile` | Doxygen 配置：输出到 `build/docs/html`，警告视为错误 |
 | `docs/api/` | 收进 Doxygen 站点的英文 selector 手册与 MRC/内存规则页面 |
 | `src/oop_internal.h` | `src/core/` 与 `src/stdlib/` 共享的私有结构体与内部函数声明 |

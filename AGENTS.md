@@ -6,7 +6,7 @@ This file is for coding agents working in this repository. Before changing anyth
 
 - Design document: `docs/superpowers/specs/2026-12-31-oop-c-runtime-design.md`
 - Implementation plan: `docs/superpowers/plans/2026-12-31-oop-c-runtime.md`
-- Public API: `include/oop/oop.h` (the only public header)
+- Public API: `include/oop/oop.h` (the only public umbrella header; domain declarations live in `include/oop/oop_*.h` sub-headers pulled in by `oop.h`, which external code and tests must not include directly)
 - Example: `examples/person_demo.c`
 - User documentation: `README.md` (English), `README_zh.md` (Chinese)
 
@@ -60,12 +60,12 @@ ctest --test-dir build --output-on-failure
   - `pre-push` (full, short-circuiting): hygiene + contracts + `format-check` + parallel `lint`, then CMake Debug configure/build and full `ctest` (`oop_tests` + `oop_demo`).
 - Unified runner: `python scripts/quality.py <format|format-check|lint|contracts|hygiene|test|pre-push|all|docs>`. CMake custom targets `format`, `format-check`, `lint` and `check-contracts` exist when Python3 is found; `docs` exists when Doxygen is found. None of them are part of the default build.
 - Documentation (`docs` is not in local pre-commit/pre-push, but CI `.github/workflows/docs.yml` builds it with `WARN_AS_ERROR = YES` and deploys to GitHub Pages on `main`):
-  - Every public symbol in `include/oop/oop.h` must carry a Doxygen comment (`/** ... */`) with parameters, return ownership (+1/+0/autoreleased), and abort conditions. Comments and manual pages are written in English.
+  - Every public symbol in the domain headers `include/oop/oop_*.h` (all re-exported by umbrella `include/oop/oop.h`) must carry a Doxygen comment (`/** ... */`) with parameters, return ownership (+1/+0/autoreleased), and abort conditions. Comments and manual pages are written in English.
   - Built-in selectors are not C functions, so their reference lives in Markdown pages under `docs/api/` compiled into the same Doxygen site. Whenever a selector, argument order, return ownership, or abort condition changes, update both the `oop_<name>_install` behavior and the matching `docs/api/*.md` table. Cross-reference pages with `@ref label` and give pages `api_`-prefixed labels.
 - Contract linter (`scripts/check_contracts.py`, comments/strings stripped before token scans):
-  - Headers: ISO C11 standard headers only (no `<threads.h>`, `<stdatomic.h>`) plus `oop/oop.h` (angle or quoted form). Quoted local headers without path separators: `src/` and `include/` allow simple `.h` names; `tests/` only `test_harness.h`; `bench/` only `bench_harness.h`; `examples/` none. Never include `oop_internal.h` or `../` from `tests/`, `bench/`, or `examples/`.
+  - Headers: ISO C11 standard headers only (no `<threads.h>`, `<stdatomic.h>`) plus `<oop/oop.h>` (angle or `"oop/oop.h"` quoted form). Angle `<oop/oop_*.h>` sub-headers are rejected so external code always goes through `<oop/oop.h>`. Quoted local headers without path separators: `src/` and `include/` allow simple `.h` names (how `include/oop/oop.h` and sub-headers include sibling `oop_*.h`); `tests/` only `test_harness.h`; `bench/` only `bench_harness.h`; `examples/` none. Never include `oop_internal.h` or `../` from `tests/`, `bench/`, or `examples/`.
   - Bans: `typeof`, `__attribute__`, `__declspec`, `__int128`, `asm`/`__asm__`, `__builtin_*`, `##__VA_ARGS__`, `__VA_OPT__`; platform macros (`_WIN32`, `__linux__`, etc.) in `src/` and `include/`.
-  - Invariants: every `oop_register_*_tests` definition must be declared and called in `tests/test_main.c`; `IMP` typedef keeps `(id self, Method cmd, const id *args, size_t argc)`; `CMakeLists.txt` keeps C11, extensions OFF and `-Wall -Wextra -Wpedantic -Werror`.
+  - Invariants: every `oop_register_*_tests` definition must be declared and called in `tests/test_main.c`; `IMP` typedef (in `include/oop/oop_types.h`, checked across `include/oop/*.h`) keeps `(id self, Method cmd, const id *args, size_t argc)`; `CMakeLists.txt` keeps C11, extensions OFF and `-Wall -Wextra -Wpedantic -Werror`.
 - Suppressions: prefer fixing warnings cleanly. Use a justified `// NOLINTNEXTLINE(check1,check2): short reason` kept under 100 columns on a single line so clang-format never wraps it away from the next line. Keep `.clang-tidy` exclusions minimal and justified in comments.
 - Self-tests for the Python tooling: `python scripts/test_check_contracts.py` and `python scripts/test_quality.py` (CI runs these too).
 
@@ -82,7 +82,7 @@ ctest --test-dir build --output-on-failure
 
 ## Code Style and Modification Notes
 
-- Split files by responsibility: runtime core files live in `src/core/` (`runtime.c`, `send.c`, `object.c`, `autorelease_pool.c`); built-in value types and containers live in `src/stdlib/` (`<class>.c` owns its class and `oop_<class>_install()`). Public declarations belong in `include/oop/oop.h`; private structs and helpers belong in `src/oop_internal.h` (shared by both subdirectories) or as `static` inside the `.c` file.
+- Split files by responsibility: runtime core files live in `src/core/` (`runtime.c`, `send.c`, `object.c`, `autorelease_pool.c`); built-in value types and containers live in `src/stdlib/` (`<class>.c` owns its class and `oop_<class>_install()`). Public declarations belong in the matching domain header under `include/oop/oop_*.h` (re-exported by the umbrella `include/oop/oop.h`, never included directly by callers); private structs and helpers belong in `src/oop_internal.h` (shared by both subdirectories) or as `static` inside the `.c` file.
 - Built-in installers are called in order by `src/core/runtime.c::oop_runtime_init` (object, autorelease_pool, number, pointer, null, string, array, dictionary). A new built-in module must add both the declaration and the call.
 - Strings are mutable byte strings (length + trailing `'\0'`, embedded NULs allowed, UTF-8 passed through). Containers are mutable-only. `Dictionary` copies keys on insertion and retains values; keys and values must not be `nil` (use the `Null` singleton to box emptiness).
 - `Number` is one class with three tagged storage kinds (signed 64 / unsigned 64 / double); equality and hash are mathematical and consistent across kinds. Boxing, unboxing, and conversion rules are in design section 6.8.

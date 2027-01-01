@@ -255,6 +255,8 @@ enum {
 
 #### 6.4.1 公开头文件签名
 
+外部只包含伞头 `<oop/oop.h>`；`include/oop/oop.h` 自身只按顺序 `#include` 同目录下的领域子头 `oop_types.h`（句柄/IMP/宏/属性位）、`oop_class.h`（内置类全局对象、启动/查询、建类与定型）、`oop_method.h`（选择器与方法）、`oop_property.h`（属性）、`oop_message.h`（`send`/`sendSuper`）、`oop_value.h`（装箱/拆箱与 String/Null 入口）。外部与用户测试代码不直接包含这些子头。
+
 ```c
 /* 启动 */
 void oop_runtime_init(void);              /* 幂等；其他公开入口也会按需惰性初始化 */
@@ -729,7 +731,8 @@ id null_object(void);                               /* Null 永生的单例，+0
 建议结构（实现计划可细化，但保持此形状）：
 
 ```
-include/oop/oop.h          # 唯一公开头文件
+include/oop/oop.h          # 唯一公开伞头（包含同目录 oop_*.h 领域子头）
+include/oop/oop_*.h        # 公开声明按领域拆分的子头（types/class/method/property/message/value）
 src/oop_internal.h         # 私有结构体与内部函数声明（core 与 stdlib 共享）
 src/core/runtime.c         # 初始化、驻留表、类/元类/方法/属性、finalize、查找
 src/core/send.c            # send / sendSuper

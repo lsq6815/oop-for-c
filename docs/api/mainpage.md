@@ -10,8 +10,9 @@ machinery as user classes.
 
 The documentation has two complementary parts:
 
-- **C Runtime API** (generated from `include/oop/oop.h`): function prototypes, types, macros,
-  class globals, parameter rules, and ownership contracts. Start at the module list:
+- **C Runtime API** (generated from the domain headers `include/oop/oop_*.h`, all re-exported by the
+  `<oop/oop.h>` umbrella header): function prototypes, types, macros, class globals, parameter rules,
+  and ownership contracts. Start at the module list:
   - @ref handles_types
   - @ref builtin_classes
   - @ref runtime_queries

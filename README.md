@@ -155,11 +155,32 @@ After finalization no more fields can be added, but methods can still be added o
 - **Weak references.** `weak` is a property attribute: the setter does not retain, and the field becomes `nil` when the target is deallocated. A holder's `dealloc` unlinks its weak slots.
 - **Failures.** Unrecognized selectors, invalid property/method operations, out-of-range indices, wrong argument types, over-release, and misuse of pools abort with an `oop:` diagnostic. There are no exceptions and no returning error codes.
 
+## API documentation
+
+The full reference is built with [Doxygen](https://www.doxygen.com/) and published to GitHub Pages at **https://lsq6815.github.io/oop-for-c/** on every push to `main` that touches headers or docs (pull requests build it as a check without deploying).
+
+It has two parts:
+
+- **C Runtime API**: generated from Doxygen comments in `include/oop/oop.h`, grouped into modules (types, class lifecycle, selectors, methods, properties, messaging, boxing, value entry points).
+- **Built-in class selector manual**: English Markdown pages in `docs/api/` compiled into the same site navigation. Because built-in methods like `addObject:` or `setObject:forKey:` are invoked via `send` selectors rather than C functions, their exact selector strings, `args` layout, +1/+0 ownership, and abort conditions are documented there.
+
+To generate locally (requires `doxygen`; install `graphviz` as well for diagrams):
+
+```sh
+python scripts/quality.py docs
+# or, when Doxygen was found by CMake:
+cmake --build build --target docs
+```
+
+Output goes to `build/docs/html/index.html` (inside `build/`, never committed). `docs/Doxyfile` sets `WARN_IF_UNDOCUMENTED = YES` and `WARN_AS_ERROR = YES`, so missing doc comments or broken links fail generation. You can override the binary path with the `DOXYGEN` environment variable. Documentation generation is checked in CI (`.github/workflows/docs.yml`) and is intentionally not part of local `pre-commit` / `pre-push` hooks so machines without Doxygen can still commit and push.
+
 ## Repository layout
 
 | Path | Contents |
 |---|---|
-| `include/oop/oop.h` | The only public header: types, class globals, runtime API, boxing and string entry points |
+| `include/oop/oop.h` | The only public header: types, class globals, runtime API, boxing and string entry points (with Doxygen comments) |
+| `docs/Doxyfile` | Doxygen configuration for HTML generation (`build/docs/html`, warnings as errors) |
+| `docs/api/` | English selector reference and MRC/memory rules pages integrated into the Doxygen site |
 | `src/oop_internal.h` | Private structs and internal helpers shared by `src/core/` and `src/stdlib/` |
 | `src/core/` | OOP runtime core: `runtime.c`, `send.c`, `object.c`, `autorelease_pool.c` |
 | `src/stdlib/` | Built-in value types and containers: `boxing.c`, `number.c`, `pointer.c`, `null.c`, `string.c`, `array.c`, `dictionary.c` |

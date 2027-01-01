@@ -155,11 +155,32 @@ int main(void) {
 - **弱引用**：`weak` 是属性修饰：setter 不 retain；目标销毁时字段自动变成 `nil`。持有者 `dealloc` 时会把自己的弱槽从目标链表上摘除。
 - **失败处理**：找不到选择器、非法属性/方法操作、索引越界、参数类型不符、过度释放、池误用等都会打印 `oop:` 诊断并中止。没有异常机制，也没有错误码返回。
 
+## API 文档
+
+项目使用 [Doxygen](https://www.doxygen.com/) 生成 API 文档站，并在每次推送到 `main` 且涉及头文件或文档改动时自动发布到 GitHub Pages：**https://lsq6815.github.io/oop-for-c/**（Pull Request 只做文档构建校验，不部署）。文档内容为英文。
+
+文档站包含两部分：
+
+- **C 运行时 API**：来自 `include/oop/oop.h` 里的 Doxygen 注释，按模块分组（类型、建类与定型、选择器、方法、属性、消息派发、装箱、值入口）。
+- **内置类 Selector 手册**：`docs/api/` 下的 Markdown 页面，收进同一个 Doxygen 站点导航。因为 `addObject:`、`setObject:forKey:` 等内置方法是通过 `send` 选择器调用的，Doxygen 扫描 C 函数原型看不到它们，所以精确的选择器字符串、`args` 顺序、+1/+0 所有权和 abort 条件都在这部分里查。
+
+本地生成（需要安装 `doxygen`；图表需要 `graphviz` 的 `dot`）：
+
+```sh
+python scripts/quality.py docs
+# 或者（CMake 配置时找到了 Doxygen）：
+cmake --build build --target docs
+```
+
+生成结果在 `build/docs/html/index.html`（位于 `build/` 内，不会提交进 git）。`docs/Doxyfile` 开启了 `WARN_IF_UNDOCUMENTED = YES` 和 `WARN_AS_ERROR = YES`，漏写公开符号注释或出现断链会直接报错。可用 `DOXYGEN` 环境变量指定 `doxygen` 可执行文件路径。CI（`.github/workflows/docs.yml`）会检查文档可构建；本地 `pre-commit` / `pre-push` 钩子不强制跑文档，方便没装 Doxygen 的环境正常提交。
+
 ## 仓库结构
 
 | 路径 | 内容 |
 |---|---|
-| `include/oop/oop.h` | 唯一公开头文件：类型、类全局变量、运行时 API、装箱和 String 入口 |
+| `include/oop/oop.h` | 唯一公开头文件：类型、类全局变量、运行时 API、装箱和 String 入口（含 Doxygen 注释） |
+| `docs/Doxyfile` | Doxygen 配置：输出到 `build/docs/html`，警告视为错误 |
+| `docs/api/` | 收进 Doxygen 站点的英文 selector 手册与 MRC/内存规则页面 |
 | `src/oop_internal.h` | `src/core/` 与 `src/stdlib/` 共享的私有结构体与内部函数声明 |
 | `src/core/` | OOP 运行时核心：`runtime.c`、`send.c`、`object.c`、`autorelease_pool.c` |
 | `src/stdlib/` | 内置值类型与容器：`boxing.c`、`number.c`、`pointer.c`、`null.c`、`string.c`、`array.c`、`dictionary.c` |

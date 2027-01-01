@@ -1,0 +1,63 @@
+name: docs
+
+'on':
+  push:
+    branches: [main]
+    paths:
+      - 'include/**'
+      - 'docs/Doxyfile'
+      - 'docs/api/**'
+      - 'scripts/quality.py'
+      - 'CMakeLists.txt'
+      - '.github/workflows/docs.yml'
+  pull_request:
+    paths:
+      - 'include/**'
+      - 'docs/Doxyfile'
+      - 'docs/api/**'
+      - 'scripts/quality.py'
+      - 'CMakeLists.txt'
+      - '.github/workflows/docs.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Doxygen documentation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Doxygen and Graphviz
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends doxygen graphviz
+          doxygen --version
+      - name: Generate documentation (warnings as errors)
+        run: python3 scripts/quality.py docs
+      - name: Upload Pages artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: build/docs/html
+
+  deploy:
+    name: Deploy to GitHub Pages
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

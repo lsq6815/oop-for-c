@@ -236,6 +236,19 @@ def cmd_test(_files: list) -> int:
     return 0
 
 
+def cmd_docs(_files: list) -> int:
+    """Generate Doxygen HTML documentation into build/docs/html (warnings are errors)."""
+    exe = find_tool("DOXYGEN", "doxygen")
+    if exe is None:
+        print(
+            "doxygen not found. Install Doxygen (and Graphviz for diagrams), or set the "
+            "DOXYGEN environment variable to the doxygen executable.",
+            file=sys.stderr,
+        )
+        return 1
+    return run_cmd([exe, str(ROOT / "docs" / "Doxyfile")])
+
+
 def cmd_pre_push(_files: list) -> int:
     for step in (cmd_hygiene, cmd_contracts, cmd_format_check, cmd_lint):
         rc = step([])
@@ -268,6 +281,7 @@ def main(argv: list | None = None) -> int:
             "  test           Configure, build and run ctest (oop_tests + oop_demo)\n"
             "  pre-push       Full quality gates then build and ctest (short-circuits)\n"
             "  all            Run all static checks without build/ctest\n"
+            "  docs           Generate Doxygen HTML site into build/docs/html\n"
         )
         return 0 if args else 2
     command, rest = args[0], args[1:]
@@ -280,6 +294,7 @@ def main(argv: list | None = None) -> int:
         "test": cmd_test,
         "pre-push": cmd_pre_push,
         "all": cmd_all,
+        "docs": cmd_docs,
     }
     handler = dispatch.get(command)
     if handler is None:

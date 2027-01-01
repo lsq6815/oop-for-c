@@ -99,11 +99,32 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(quality.cmd_pre_push([]), 5)
 
     def test_cli_dispatches_new_subcommands(self) -> None:
-        for name in ("contracts", "hygiene", "test", "pre-push", "all"):
+        for name in ("contracts", "hygiene", "test", "pre-push", "all", "docs"):
             attr = "cmd_" + name.replace("-", "_")
             with mock.patch.object(quality, attr, return_value=0) as handler:
                 self.assertEqual(quality.main([name]), 0, name)
                 handler.assert_called_once_with([])
+
+    def test_cmd_docs_invokes_doxygen_on_project_config(self) -> None:
+        with mock.patch.object(quality, "find_tool", return_value="/usr/bin/doxygen") as find, (
+            mock.patch.object(quality, "run_cmd", return_value=0)
+        ) as run:
+            self.assertEqual(quality.cmd_docs([]), 0)
+            find.assert_called_once_with("DOXYGEN", "doxygen")
+            run.assert_called_once_with(["/usr/bin/doxygen", str(quality.ROOT / "docs" / "Doxyfile")])
+
+    def test_cmd_docs_propagates_doxygen_exit_code(self) -> None:
+        with mock.patch.object(quality, "find_tool", return_value="doxygen"), (
+            mock.patch.object(quality, "run_cmd", return_value=3)
+        ):
+            self.assertEqual(quality.cmd_docs([]), 3)
+
+    def test_cmd_docs_missing_doxygen_fails_with_hint(self) -> None:
+        with mock.patch.object(quality, "find_tool", return_value=None):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                self.assertEqual(quality.cmd_docs([]), 1)
+            self.assertIn("DOXYGEN", err.getvalue())
 
     def test_cmd_hygiene_flags_real_file(self) -> None:
         tmp = quality.ROOT / "tmp_quality_hygiene_probe.txt"

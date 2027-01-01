@@ -1,0 +1,33 @@
+# OOP for C — Doxygen configuration.
+# Run from the repository root: doxygen docs/Doxyfile
+# Or via: python scripts/quality.py docs
+
+PROJECT_NAME           = "OOP for C"
+PROJECT_BRIEF          = "A single-threaded Objective-C-style OOP runtime in pure C11"
+OUTPUT_DIRECTORY       = build/docs
+OUTPUT_LANGUAGE        = English
+
+OPTIMIZE_OUTPUT_FOR_C  = YES
+MARKDOWN_SUPPORT       = YES
+AUTOLINK_SUPPORT       = YES
+
+EXTRACT_ALL            = NO
+EXTRACT_PRIVATE        = NO
+EXTRACT_STATIC         = NO
+WARN_IF_UNDOCUMENTED   = YES
+WARN_IF_DOC_ERROR      = YES
+WARN_AS_ERROR          = YES
+QUIET                  = YES
+
+INPUT                  = include/oop/oop.h docs/api
+FILE_PATTERNS          = *.h *.md
+RECURSIVE              = NO
+
+GENERATE_HTML          = YES
+HTML_OUTPUT            = html
+GENERATE_TREEVIEW      = YES
+GENERATE_LATEX         = NO
+HAVE_DOT               = YES
+DOT_IMAGE_FORMAT       = svg
+INTERACTIVE_SVG        = YES
+TOC_INCLUDE_HEADINGS   = 3

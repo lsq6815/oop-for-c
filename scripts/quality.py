@@ -280,7 +280,7 @@ def main(argv: list | None = None) -> int:
             "  lint           Run clang-tidy on C files\n"
             "  contracts      Run project C11 contract checks\n"
             "  hygiene        Check whitespace and final newlines\n"
-            "  test           Configure, build and run ctest (oop_tests + oop_sugar_tests + oop_demo)\n"
+            "  test           Configure, build and run ctest (all registered tests)\n"
             "  pre-push       Full quality gates then build and ctest (short-circuits)\n"
             "  all            Run all static checks without build/ctest\n"
             "  docs           Generate Doxygen HTML site into build/docs/html\n"

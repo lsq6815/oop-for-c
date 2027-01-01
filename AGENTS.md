@@ -7,7 +7,7 @@ This file is for coding agents working in this repository. Before changing anyth
 - Design document: `docs/superpowers/specs/2026-12-31-oop-c-runtime-design.md`
 - Implementation plan: `docs/superpowers/plans/2026-12-31-oop-c-runtime.md`
 - Public API: `include/oop/oop.h` (the core public umbrella header; domain declarations live in `include/oop/oop_*.h` sub-headers pulled in by `oop.h`, which external code and tests must not include directly). Optional syntax sugar lives in a separate standalone public header `<oop_sugar/oop_sugar.h>` (`include/oop_sugar/oop_sugar.h`), which callers include explicitly alongside or instead of `<oop/oop.h>` (it includes `<oop/oop.h>` itself).
-- Example: `examples/person_demo.c`
+- Examples (mirrored pair): `examples/person_core_demo.c` (pure core, target `oop_demo_core`) and `examples/person_sugar_demo.c` (sugar version, target `oop_demo_sugar`)
 - User documentation: `README.md` (English), `README_zh.md` (Chinese)
 
 ## Hard Constraints (Do Not Violate)
@@ -45,11 +45,12 @@ Run from the repository root:
 cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_BUILD_TYPE=Debug
 cmake --build build
 ctest --test-dir build --output-on-failure
-./build/oop_demo.exe        # POSIX: ./build/oop_demo
+./build/oop_demo_core.exe    # pure-core demo (POSIX: ./build/oop_demo_core)
+./build/oop_demo_sugar.exe   # sugar counterpart demo (POSIX: ./build/oop_demo_sugar)
 ```
 
-- `CMakeLists.txt` uses `file(GLOB CONFIGURE_DEPENDS ...)` for `src/core/*.c`, `src/stdlib/*.c`, `tests/*.c`, and `tests/sugar/*.c`, so new `.c` files in those directories are picked up after reconfiguring. `oop_tests` builds from `tests/*.c` (linking `oop`) and `oop_sugar_tests` builds from `tests/sugar/*.c` plus `tests/test_harness.c` (linking `oop` only, no separate sugar library). When `examples/person_demo.c` exists, an `oop_demo` target is built and registered with CTest. Thus `ctest` runs `oop_tests`, `oop_sugar_tests`, and `oop_demo`; `oop_tests` and `oop_sugar_tests` hold `RESOURCE_LOCK oop_abort_child_log` so parallel `ctest -j` runs cannot race on `.oop_abort_child.log`.
-- Changes to library code must add or update tests and run the full `ctest` (it takes about 15–20 seconds because of the abort-child tests). If the visible behavior changes, run `oop_demo` manually as well. Never claim completion after only a single test passes.
+- `CMakeLists.txt` uses `file(GLOB CONFIGURE_DEPENDS ...)` for `src/core/*.c`, `src/stdlib/*.c`, `tests/*.c`, and `tests/sugar/*.c`, so new `.c` files in those directories are picked up after reconfiguring. `oop_tests` builds from `tests/*.c` (linking `oop`) and `oop_sugar_tests` builds from `tests/sugar/*.c` plus `tests/test_harness.c` (linking `oop` only, no separate sugar library). Two explicit demo targets are always built from `examples/person_core_demo.c` (`oop_demo_core`) and `examples/person_sugar_demo.c` (`oop_demo_sugar`) and registered with CTest. Thus `ctest` runs `oop_tests`, `oop_sugar_tests`, `oop_demo_core`, and `oop_demo_sugar`; `oop_tests` and `oop_sugar_tests` hold `RESOURCE_LOCK oop_abort_child_log` so parallel `ctest -j` runs cannot race on `.oop_abort_child.log`. The two mirror demos should keep identical observable behavior (their stdout matches byte-for-byte after normalizing `0x...` addresses).
+- Changes to library code must add or update tests and run the full `ctest` (it takes about 15–20 seconds because of the abort-child tests). If the visible behavior changes, run `oop_demo_core` and `oop_demo_sugar` manually as well. Never claim completion after only a single test passes.
 
 ## Code Quality Tooling
 
@@ -57,7 +58,7 @@ ctest --test-dir build --output-on-failure
 - One-time setup: run `pre-commit install` in the repo root (installs both `pre-commit` and `pre-push` hooks; `.pre-commit-config.yaml` is 100% `repo: local`, so hooks need no network). Do not point `core.hooksPath` elsewhere.
 - Hook split:
   - `pre-commit` (changed files, fast, non-mutating): `clang-format --dry-run -Werror`, contract linter on changed `.c/.h` (and CMake checks when `CMakeLists.txt` changes), and trailing-whitespace/final-newline hygiene.
-  - `pre-push` (full, short-circuiting): hygiene + contracts + `format-check` + parallel `lint`, then CMake Debug configure/build and full `ctest` (`oop_tests` + `oop_sugar_tests` + `oop_demo`).
+  - `pre-push` (full, short-circuiting): hygiene + contracts + `format-check` + parallel `lint`, then CMake Debug configure/build and full `ctest` (`oop_tests` + `oop_sugar_tests` + `oop_demo_core` + `oop_demo_sugar`).
 - Unified runner: `python scripts/quality.py <format|format-check|lint|contracts|hygiene|test|pre-push|all|docs>`. CMake custom targets `format`, `format-check`, `lint` and `check-contracts` exist when Python3 is found; `docs` exists when Doxygen is found. None of them are part of the default build.
 - Documentation (`docs` is not in local pre-commit/pre-push, but CI `.github/workflows/docs.yml` builds it with `WARN_AS_ERROR = YES` and deploys to GitHub Pages on `main`):
   - Every public symbol in the domain headers `include/oop/oop_*.h` (all re-exported by umbrella `include/oop/oop.h`) and every public macro in `include/oop_sugar/oop_sugar.h` must carry a Doxygen comment (`/** ... */`) with parameters, return ownership (+1/+0/autoreleased), and abort conditions. Comments and manual pages are written in English.
@@ -77,13 +78,14 @@ ctest --test-dir build --output-on-failure
 - Every non-abort test should call `oop_runtime_init()` itself. Class names are global and immortal, so use unique names per test (existing prefixes include T1…T12, TQA, T8…). New tests need a fresh unique prefix/class names.
 - Any test that calls methods returning autoreleased objects (`isEqual:`, `hash`, `count`, `length`, `description`, `allKeys`, `isKindOf:`, `retainCount`, etc.) must create its own top-level `AutoreleasePool` and `drain` it at the end. Do not test the "no pool" behavior unless the case specifically verifies the abort (`expects_abort = 1`).
 - Release +1 objects you own (`new`/`alloc`, `box_*`, `string_from_*`, `copy`) explicitly or autorelease them. Do not rely on process exit to reclaim resources (except in abort child cases).
-- Core tests and `examples/person_demo.c` use only the public header `<oop/oop.h>`; sugar tests include `<oop_sugar/oop_sugar.h>` (and `"test_harness.h"`). Never call internal `oop_*` helpers or include `src/oop_internal.h`, and keep core `tests/*.c` free of `<oop_sugar/oop_sugar.h>` (`tests/test_core_header_purity.c` enforces that `<oop/oop.h>` alone defines none of the 33 sugar macros).
+- Core tests and `examples/person_core_demo.c` use only the public header `<oop/oop.h>`; sugar tests and `examples/person_sugar_demo.c` may include `<oop_sugar/oop_sugar.h>` (plus `<oop/oop.h>`; tests also `"test_harness.h"`). Never call internal `oop_*` helpers or include `src/oop_internal.h`, and keep core `tests/*.c` free of `<oop_sugar/oop_sugar.h>` (`tests/test_core_header_purity.c` enforces that `<oop/oop.h>` alone defines none of the 33 sugar macros).
 - All reentrancy/abort paths exercised by tests must be deterministic. The fixed `.oop_abort_child.log` file is only safe for sequential single-process test runs; do not run two `oop_tests` or `oop_sugar_tests` processes concurrently in the same working directory outside CTest (CTest serializes both test executables via `RESOURCE_LOCK`).
 
 ## Code Style and Modification Notes
 
 - Split files by responsibility: runtime core files live in `src/core/` (`runtime.c`, `send.c`, `object.c`, `autorelease_pool.c`); built-in value types and containers live in `src/stdlib/` (`<class>.c` owns its class and `oop_<class>_install()`). Public declarations belong in the matching domain header under `include/oop/oop_*.h` (re-exported by the umbrella `include/oop/oop.h`, never included directly by callers); private structs and helpers belong in `src/oop_internal.h` (shared by both subdirectories) or as `static` inside the `.c` file.
 - Built-in installers are called in order by `src/core/runtime.c::oop_runtime_init` (object, autorelease_pool, number, pointer, null, string, array, dictionary). A new built-in module must add both the declaration and the call.
+- Benchmarks: the four core benchmark modules `bench/bench_{core,runtime,utility,composite}.c` stay on `<oop/oop.h>` only (pure core microbenchmark baseline, never rewritten to sugar). Sugar comparison cases live only in `bench/bench_sugar.c` under group `OOP_BENCH_GROUP_SUGAR` (`"Sugar comparison"`); every benchmark case must provide a non-NULL `verify` callback.
 - Strings are mutable byte strings (length + trailing `'\0'`, embedded NULs allowed, UTF-8 passed through). Containers are mutable-only. `Dictionary` copies keys on insertion and retains values; keys and values must not be `nil` (use the `Null` singleton to box emptiness).
 - `Number` is one class with three tagged storage kinds (signed 64 / unsigned 64 / double); equality and hash are mathematical and consistent across kinds. Boxing, unboxing, and conversion rules are in design section 6.8.
 - Macro naming: inside `<oop/oop.h>`, lowercase is for lightweight language-like syntax sugar (`nil`, `sel`, `box`, `unbox_as`) and all-uppercase (with `OOP_` prefix for shared/public macros, or `TEST_` for test harness assertions) is for constants, bit flags, assertions, and statement-like utility macros (`OOP_OWNERSHIP_AUTO`, `TEST_ASSERT`). Authorized exception for the optional standalone sugar header `<oop_sugar/oop_sugar.h>`: lowercase message sugar (`retain`, `release`, `equal`, `hash`, `null`, etc.), full-selector-word uppercase macros without `OOP_` prefix (`OBJECT_ALLOC`, `ARRAY_OBJECT_AT_INDEX`, `DICT_SET_OBJECT_FOR_KEY`, `STRING_BYTE_AT`, ...), and the paired object-like statement macros `POOL_NEW` / `POOL_DRAIN` (sharing block-local `oop_sugar_pool_local`, used as `POOL_NEW;` ... `POOL_DRAIN;`). Sugar never includes `<oop/oop_*.h>` sub-headers directly, never uses variadic macros (`__VA_ARGS__` unused), never wraps `dealloc`, and internal `static inline` helpers are named `oop_sugar_detail_*` inside `#ifndef DOXYGEN_SHOULD_SKIP_THIS`.
@@ -94,7 +96,7 @@ ctest --test-dir build --output-on-failure
 
 1. Does the corresponding design-document section still hold? If behavior intentionally changes, update the design document first and explain.
 2. Are there new tests covering the behavior and failure paths? Does each abort path actually reach `abort` through `oop_fatal`?
-3. Does `cmake --build build` produce zero warnings, and does `ctest --test-dir build --output-on-failure` pass completely (including `oop_demo`)?
+3. Does `cmake --build build` produce zero warnings, and does `ctest --test-dir build --output-on-failure` pass completely (including `oop_demo_core` and `oop_demo_sugar`)?
 4. Did you avoid compiler extensions, platform APIs, third-party dependencies, and any opening for user-written structs/vtables?
 5. Are memory, reference counts, weak links, and autorelease balanced? Do callback and reentrancy paths satisfy the invariants above?
 6. Does `python scripts/quality.py pre-push` pass completely (or at minimum `format-check`, `contracts`, `lint`, build and `ctest`)?

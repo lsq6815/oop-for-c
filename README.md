@@ -22,12 +22,17 @@ Requirements: an ISO C11 compiler (tested with GCC 15.2 on Windows/MinGW), CMake
 cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_BUILD_TYPE=Debug
 cmake --build build
 ctest --test-dir build --output-on-failure
-./build/oop_demo.exe      # Windows; on POSIX: ./build/oop_demo
+./build/oop_demo_core.exe    # pure-core demo; on POSIX: ./build/oop_demo_core
+./build/oop_demo_sugar.exe   # sugar version; on POSIX: ./build/oop_demo_sugar
 ```
 
 If Ninja is not installed, omit `-G Ninja -DCMAKE_C_COMPILER=gcc` and use your default CMake generator. All project targets compile as C11 with `-Wall -Wextra -Wpedantic -Werror` and compiler extensions disabled.
 
-`oop_demo` is a guided tour: it assembles an `Animal` / `Person` hierarchy at runtime, shows strong/weak/copy properties, `sendSuper`, class methods and metaclasses, weak references becoming `nil`, boxing, containers, nested autorelease pools, and deallocation order.
+Two mirrored example programs give the same guided tour with identical behavior (same 9 sections, same runtime output apart from `0x...` addresses): **`oop_demo_core`** (`examples/person_core_demo.c`, pure `<oop/oop.h>`) and **`oop_demo_sugar`** (`examples/person_sugar_demo.c`, `<oop/oop.h>` + `<oop_sugar/oop_sugar.h>`). Both assemble an `Animal` / `Person` hierarchy at runtime and demonstrate strong/weak/copy properties, `sendSuper`, class methods and metaclasses, weak references becoming `nil`, boxing, containers, nested autorelease pools, and deallocation order. The sugar version uses sugar macros where they exist and deliberately keeps raw `send`/runtime APIs where sugar has no wrapper, so diffing the two files shows exactly what sugar covers:
+
+```sh
+git diff --no-index examples/person_core_demo.c examples/person_sugar_demo.c
+```
 
 ## Pretty runners
 
@@ -60,7 +65,7 @@ pre-commit install
 ```
 
 - On `git commit` (fast checks on changed files, typically a few seconds; never rewrites files): `clang-format` check on changed `.c/.h` files, project contract lint, and trailing-whitespace/final-newline hygiene. If formatting fails, run `python scripts/quality.py format` and re-stage.
-- Before `git push` (full scope, short-circuits on the first failure): full hygiene, contract checks, format check, parallel `clang-tidy`, then a full CMake Debug build and `ctest` (`oop_tests` and `oop_demo`).
+- Before `git push` (full scope, short-circuits on the first failure): full hygiene, contract checks, format check, parallel `clang-tidy`, then a full CMake Debug build and `ctest` (`oop_tests`, `oop_sugar_tests`, `oop_demo_core` and `oop_demo_sugar`).
 - `git commit --no-verify` / `git push --no-verify` bypass hooks only for emergencies; CI still runs every check.
 
 Manual commands and CMake targets:
@@ -93,6 +98,7 @@ The benchmark groups are:
 - **Runtime**: `send` dispatch, property access, object lifecycle, retain/release, autorelease pools and method lookup.
 - **Utility classes**: individual `String`, `Array` and `Dictionary` operations.
 - **Composite scenarios**: hand-written selection sort performed on an `Array` of `Number` objects, a small `Dictionary`-backed FIFO cache, an object graph build/teardown, and repeated string concatenation.
+- **Sugar comparison** (`bench/bench_sugar.c`): 4 adjacent raw-vs-sugar pairs (8 cases) measuring how sugar relates to hand-written code. The first three pairs (`retain+release`, `array count`, `array contains`) run with identical pool-drain cadence and verify that macro sugar matches direct `send` (plus manual `unbox`) overhead. The fourth pair intentionally contrasts `objectAtIndex:` with a **pre-boxed** `Number` index against `ARRAY_OBJECT_AT_INDEX` with a native `size_t` index (which boxes and immediately releases a temporary `Number` per call): the higher ns/op of that sugar row quantifies the **convenience of native indexing**, not slower dispatch. Core groups above stay pure `<oop/oop.h>` baselines and are never rewritten with sugar.
 
 Every case runs a correctness check before timing. `oop_bench` is a standalone executable and is not registered with CTest.
 
@@ -136,7 +142,7 @@ int main(void) {
 }
 ```
 
-For the complete picture see [examples/person_demo.c](examples/person_demo.c).
+For the complete picture see the mirrored pair [examples/person_core_demo.c](examples/person_core_demo.c) (pure core) and [examples/person_sugar_demo.c](examples/person_sugar_demo.c) (sugar).
 
 ## How classes are assembled
 
@@ -269,12 +275,13 @@ Output goes to `build/docs/html/index.html` (inside `build/`, never committed). 
 | `src/core/` | OOP runtime core: `runtime.c`, `send.c`, `object.c`, `autorelease_pool.c` |
 | `src/stdlib/` | Built-in value types and containers: `boxing.c`, `number.c`, `pointer.c`, `null.c`, `string.c`, `array.c`, `dictionary.c` |
 | `tests/` | Self-written test harness and 100+ test cases, including abort-in-subprocess cases and an independent black-box QA suite |
-| `bench/` | Self-written C11 microbenchmark harness and benchmark cases for Core API, Runtime, utility classes and composite scenarios |
-| `examples/person_demo.c` | Complete end-to-end demo using only the public header |
+| `bench/` | Self-written C11 microbenchmark harness, pure-core benchmark cases (`bench_core.c`, `bench_runtime.c`, `bench_utility.c`, `bench_composite.c`) and sugar comparison cases (`bench_sugar.c`) |
+| `examples/person_core_demo.c` | Pure-core end-to-end demo (`<oop/oop.h>` only, target `oop_demo_core`) |
+| `examples/person_sugar_demo.c` | Mirrored sugar version of the demo (`<oop_sugar/oop_sugar.h>`, target `oop_demo_sugar`) |
 | `scripts/` | Bash and PowerShell runners that build, run with `--machine`, and pretty-print test/benchmark output |
 | `docs/superpowers/specs/2026-12-31-oop-c-runtime-design.md` | Full design document (Chinese) |
 | `docs/superpowers/plans/2026-12-31-oop-c-runtime.md` | Implementation plan and task rationale (Chinese) |
-| `CMakeLists.txt` | Builds `oop`, `oop_tests`, `oop_sugar_tests`, `oop_demo` and `oop_bench` |
+| `CMakeLists.txt` | Builds `oop`, `oop_tests`, `oop_sugar_tests`, `oop_demo_core`, `oop_demo_sugar` and `oop_bench` |
 | `AGENTS.md` | Working rules for coding agents in this repository |
 | `README_zh.md` | Chinese README |
 

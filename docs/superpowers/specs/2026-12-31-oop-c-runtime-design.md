@@ -751,14 +751,15 @@ src/stdlib/boxing.c        # Number 装箱拆箱与数值规则
 src/stdlib/number.c / pointer.c / null.c
 src/stdlib/string.c / array.c / dictionary.c
 tests/...                  # 单元测试（一个或多个可执行文件，用 CTest 注册）
-examples/person_demo.c     # 完整示例
+examples/person_core_demo.c    # 纯核心完整示例（oop_demo_core）
+examples/person_sugar_demo.c    # 镜像糖版完整示例（oop_demo_sugar）
 CMakeLists.txt
 ```
 
-- 构建：静态库目标 `oop`；测试可执行文件链接 `oop`；示例 `oop_demo` 链接 `oop`。C 标准 11，扩展关闭；对本项目自己的编译单元加 `-Wall -Wextra -Wpedantic -Werror`（GCC/Clang）或等效选项。
+- 构建：静态库目标 `oop`；测试可执行文件链接 `oop`；两个示例目标 `oop_demo_core` 与 `oop_demo_sugar` 均链接 `oop` 并注册进 CTest。C 标准 11，扩展关闭；对本项目自己的编译单元加 `-Wall -Wextra -Wpedantic -Werror`（GCC/Clang）或等效选项。
 - 测试：不引入第三方框架，用小型 `TEST_ASSERT` 风格宏和按测试函数注册的简单驱动即可。**每个测试用例**应自行建立并 drain 一个顶层 autorelease pool（或由驱动统一建立），以满足“返回 +0 新对象的方法需要活跃池”的规则。测试类名应唯一（类对象永生，不会在测试间清理）。
 - 会触发 `abort` 的契约路径：能用普通断言覆盖的走普通断言；需要在测试里验证终止行为的，可用子进程方式（父进程重新执行测试程序并带上用例名/环境变量，检查退出码与 stderr），但不是强制要求覆盖所有终止路径。
-- 示例 `person_demo`（完整示例程序）至少演示：运行时创建 `Person` 类（`class_create` → 加多个属性 → 加实例方法与类方法 → `class_finalize`）；创建实例并设置 strong/weak/copy 字段；调用实例方法与类方法；`super` 调用；weak 字段在目标释放后自动变 nil；嵌套 autorelease pool；Number 装箱拆箱；String、Array、Dictionary、Null 的使用；MRC 的 retain/release/autorelease 与 `dealloc` 调用顺序。示例运行结束不应依赖进程退出回收，而应显式释放自己拥有的对象。
+- 示例（纯核心版 `person_core_demo.c` 与糖版 `person_sugar_demo.c` 组成逐节镜像，均链接 `oop`）至少演示：运行时创建 `Person` 类（`class_create` → 加多个属性 → 加实例方法与类方法 → `class_finalize`）；创建实例并设置 strong/weak/copy 字段；调用实例方法与类方法；`super` 调用；weak 字段在目标释放后自动变 nil；嵌套 autorelease pool；Number 装箱拆箱；String、Array、Dictionary、Null 的使用；MRC 的 retain/release/autorelease 与 `dealloc` 调用顺序。示例运行结束不应依赖进程退出回收，而应显式释放自己拥有的对象。
 
 ## 8. 完成定义（第一版）
 
@@ -779,7 +780,7 @@ CMakeLists.txt
    - Array：增删改查、元素 retain/release、越界终止（子进程验证可选）、contains/isEqual/hash/copy；
    - Dictionary：插入/查询/替换/删除、同一个值对象对同一个键重复 `setObject:forKey:`（retain 新值在 release 旧值之前，不触发过度释放）、键 copy 隔离（改原键不影响查找）、allKeys、isEqual/hash/copy、Null 作为值、nil 值终止（可选子进程）；
    - 用户类完整组装（类似 Person）与完整示例程序。
-4. `examples/person_demo.c` 可构建并运行，输出演示第 7 节列出的全部内容。
+4. `examples/person_core_demo.c`（`oop_demo_core`）与 `examples/person_sugar_demo.c`（`oop_demo_sugar`）均可构建并运行，输出演示第 7 节列出的全部内容，且两者运行输出（`0x...` 地址归一化后）保持一致。
 5. 无第三方依赖，无编译器扩展（`-Wpedantic -Werror` 验证），无平台 API。
 
 ## 9. 留给实现阶段的小决定

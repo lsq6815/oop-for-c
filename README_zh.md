@@ -22,12 +22,17 @@ English README: [README.md](README.md)。
 cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_BUILD_TYPE=Debug
 cmake --build build
 ctest --test-dir build --output-on-failure
-./build/oop_demo.exe      # Windows；POSIX 上为 ./build/oop_demo
+./build/oop_demo_core.exe    # 纯核心版示例；POSIX 上为 ./build/oop_demo_core
+./build/oop_demo_sugar.exe   # 糖版对照示例；POSIX 上为 ./build/oop_demo_sugar
 ```
 
 没有 Ninja 时去掉 `-G Ninja -DCMAKE_C_COMPILER=gcc`，使用默认 CMake 生成器即可。所有目标都按 C11、`-Wall -Wextra -Wpedantic -Werror` 编译，并关闭编译器扩展。
 
-`oop_demo` 是完整导览：在运行时组装 `Animal` / `Person` 继承、演示 strong/weak/copy 属性、`sendSuper`、类方法与元类、weak 引用自动变 `nil`、装箱拆箱、容器、嵌套 autorelease pool 和 dealloc 顺序。
+仓库提供两个**逐节镜像**的示例程序，演示内容与运行输出一致（仅 `0x...` 地址不同）：**`oop_demo_core`**（`examples/person_core_demo.c`，只用 `<oop/oop.h>`）和 **`oop_demo_sugar`**（`examples/person_sugar_demo.c`，使用 `<oop_sugar/oop_sugar.h>`）。两者都在运行时组装 `Animal` / `Person` 继承、演示 strong/weak/copy 属性、`sendSuper`、类方法与元类、weak 引用自动变 `nil`、装箱拆箱、容器、嵌套 autorelease pool 和 dealloc 顺序。糖版在有糖的地方换成宏、在糖不覆盖的地方（如建类、`sendSuper`、属性 getter/setter、自定义选择子）故意保留原生写法，直接 diff 两份文件就能看出糖到底省了哪些字：
+
+```sh
+git diff --no-index examples/person_core_demo.c examples/person_sugar_demo.c
+```
 
 ## 格式化运行脚本
 
@@ -60,7 +65,7 @@ pre-commit install
 ```
 
 - `git commit` 时（快检改动文件，通常几秒内完成，不自动改写文件）：检查改动 `.c/.h` 的 `clang-format` 格式、项目契约规则，以及文本行尾空白/末尾换行。若格式检查失败，运行 `python scripts/quality.py format` 写回格式化后重新 `git add`。
-- `git push` 前（全量、任一步失败即短路）：全量卫生检查、契约检查、`clang-format` 检查、并发 `clang-tidy`，随后完整 CMake Debug 构建与 `ctest`（包含 `oop_tests` 和 `oop_demo`）。
+- `git push` 前（全量、任一步失败即短路）：全量卫生检查、契约检查、`clang-format` 检查、并发 `clang-tidy`，随后完整 CMake Debug 构建与 `ctest`（包含 `oop_tests`、`oop_sugar_tests`、`oop_demo_core` 和 `oop_demo_sugar`）。
 - 特殊紧急情况可用 `git commit --no-verify` / `git push --no-verify` 临时跳过，CI 仍会全量兜底。
 
 日常手动命令（也可使用 CMake target）：
@@ -87,12 +92,13 @@ cmake --build build-release
 ./build-release/oop_bench.exe    # POSIX 上为 ./build-release/oop_bench
 ```
 
-基准分为四组：
+基准分为五组（核心四组只使用 `<oop/oop.h>` 保持纯净基线，不用糖改写）：
 
 - **Core API**：装箱/拆箱、指针装箱和 C 字符串桥接等直接 C 函数入口。
 - **Runtime**：`send` 派发、属性访问、对象生命周期、retain/release、自动释放池和方法查找。
 - **工具类**：`String`、`Array`、`Dictionary` 各自的常用操作。
 - **复合场景**：完全通过 `Array` 操作对 `Number` 手写选择排序、基于 `Dictionary` 的小型 FIFO 缓存、对象图构造与释放、重复字符串拼接。
+- **Sugar comparison**（`bench/bench_sugar.c`）：4 对相邻的 raw-vs-糖成对用例（共 8 条）。前三对（`retain+release`、`array count`、`array contains`）用完全相同的 pool 排空节奏验证糖的展开开销与手写 `send`（加手动 `unbox`）是否等价；第四对**刻意**对比预装箱 `Number` 索引的 `objectAtIndex:` 和传原生 `size_t` 下标的 `ARRAY_OBJECT_AT_INDEX`（后者每次调用内部都会装箱并立即释放一个临时 `Number`）——这一对糖版更高的 ns/op 量化的是**原生下标便利的装箱成本**，而不是消息派发变慢。
 
 每个用例在计时前都会先做正确性校验。`oop_bench` 是独立可执行文件，不注册到 CTest。
 
@@ -136,7 +142,7 @@ int main(void) {
 }
 ```
 
-完整示例见 [examples/person_demo.c](examples/person_demo.c)。
+完整示例见镜像对照文件 [examples/person_core_demo.c](examples/person_core_demo.c)（纯核心版）与 [examples/person_sugar_demo.c](examples/person_sugar_demo.c)（糖版）。
 
 ## 类是怎么组装的
 
@@ -249,12 +255,13 @@ cmake --build build --target docs
 | `src/core/` | OOP 运行时核心：`runtime.c`、`send.c`、`object.c`、`autorelease_pool.c` |
 | `src/stdlib/` | 内置值类型与容器：`boxing.c`、`number.c`、`pointer.c`、`null.c`、`string.c`、`array.c`、`dictionary.c` |
 | `tests/` | 自写测试驱动、100+ 个测试用例（含“预期中止”的子进程用例）和独立黑盒 QA 套件 |
-| `bench/` | 自写 C11 基准驱动，以及 Core API、Runtime、工具类和复合场景的基准用例 |
-| `examples/person_demo.c` | 只用公开头文件完成的端到端示例 |
+| `bench/` | 自写 C11 基准驱动、纯核心基准（`bench_core.c`、`bench_runtime.c`、`bench_utility.c`、`bench_composite.c`）和糖对照基准（`bench_sugar.c`） |
+| `examples/person_core_demo.c` | 纯核心端到端示例（只用 `<oop/oop.h>`，目标 `oop_demo_core`） |
+| `examples/person_sugar_demo.c` | 逐节镜像的糖版示例（使用 `<oop_sugar/oop_sugar.h>`，目标 `oop_demo_sugar`） |
 | `scripts/` | Bash 与 PowerShell 运行脚本：构建、以 `--machine` 运行并格式化测试/基准输出 |
 | `docs/superpowers/specs/2026-12-31-oop-c-runtime-design.md` | 完整设计文档 |
 | `docs/superpowers/plans/2026-12-31-oop-c-runtime.md` | 实现计划与任务说明 |
-| `CMakeLists.txt` | 构建 `oop`、`oop_tests`、`oop_sugar_tests`、`oop_demo`、`oop_bench` |
+| `CMakeLists.txt` | 构建 `oop`、`oop_tests`、`oop_sugar_tests`、`oop_demo_core`、`oop_demo_sugar`、`oop_bench` |
 | `AGENTS.md` | 给在本仓库工作的编码 agent 的规则 |
 | `README.md` | 英文 README |
 

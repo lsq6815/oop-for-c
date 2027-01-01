@@ -44,18 +44,18 @@
 
 - **分组接线**：在 `bench/bench_harness.h` 的 `OopBenchGroup` 末尾追加 `OOP_BENCH_GROUP_SUGAR`（不改动现有 0–3 枚举值），声明 `void oop_bench_register_sugar(void);`；在 `bench/bench_harness.c` 的 `group_title` 中为该枚举返回 `"Sugar comparison"`；在 `bench/bench_main.c` 末尾调用 `oop_bench_register_sugar();`（排在最后，不改变前 4 组输出顺序）。`bench/bench_sugar.c` 由既有 `bench/*.c` glob 自动编入 `oop_bench`。
 - **Harness 兼容**：harness 对每条用例先执行 `verify` 回调（返回 0 记失败并跳过计时，最终退出码非 0），机器可读协议动态输出组名字符串；`scripts/run.sh` 与 `scripts/run.ps1` 按协议透传组名，**无需修改 runner**。
-- **8 个用例（4 对，按 raw → sugar 相邻注册，使同对在两行紧挨显示）**：所有循环都把观测值累加进 `*sink` 防止优化；同一对中两边的 pool 管理与 `drain` 节奏完全相同（只让目标操作不同），`ops_per_iteration` 均为 1，全部配有独立的 `verify` 正确性检查：
+- **8 个用例（4 对，按 raw → sugar 相邻注册，使同对在两行紧挨显示）**：所有循环都把观测值累加进 `*sink` 防止优化；第 1、4 对两边都不用 pool，第 2、3 对两边 pool 管理与 `drain` 节奏完全相同（只让目标操作不同），`ops_per_iteration` 均为 1，全部配有非 NULL 的 `verify` 正确性检查（下表用例名为最终实现注册的精确名称）：
 
   | 对 | 用例名（raw / sugar） | 计时区内的操作 | 考察点 |
   |---|---|---|---|
-  | 1 | `sugar pair: retain+release raw` / `sugar pair: retain+release macro` | 对非 nil 对象每次 1 次 retain + 1 次 release | `retain`/`release` 宏展开是否等价于直接 `send`（预期 ns/op 接近） |
-  | 2 | `sugar pair: array count raw unbox` / `sugar pair: array count macro` | 1 次 `count` + 拆箱为 C 整数；每 64 次迭代两边同样 drain 重建 pool | 标量糖与手写 `unbox_ullong(send(...))` 是否等价 |
-  | 3 | `sugar pair: array contains raw unbox` / `sugar pair: array contains macro` | 1 次 `containsObject:` + `unbox_bool`；每 64 次迭代同样 drain 重建 pool | 谓词糖 `bool` 与手写 `unbox_bool` 是否等价 |
-  | 4 | `sugar pair: array index preboxed` / `sugar pair: array index sugar native` | 1 次 `objectAtIndex:` 取值并 `unbox_ullong`；raw 用预装箱 `Number` 索引（无每步分配），sugar 用原生 `size_t` 下标 `ARRAY_OBJECT_AT_INDEX`（每次内部 `box_ullong` + `release`） | 量化“原生下标便利”相对预装箱索引的分配/释放成本（刻意展示差异，名称与 README 解释清楚原因） |
+  | 1 | `retain+release (raw send)` / `retain+release (sugar macros)` | 对非 nil 对象每次 1 次 retain + 1 次 release（两边均无 pool） | `retain`/`release` 宏展开是否等价于直接 `send`（预期 ns/op 接近） |
+  | 2 | `array count (raw unbox)` / `array count (sugar ARRAY_COUNT)` | 1 次 `count` + 拆箱为 C 整数；每 64 次迭代两边同样 drain 重建 pool | 标量糖与手写 `unbox_ullong(send(...))` 是否等价 |
+  | 3 | `array contains (raw unbox)` / `array contains (sugar macro)` | 1 次 `containsObject:` + `unbox_bool`；每 64 次迭代同样 drain 重建 pool | 谓词糖 `bool` 与手写 `unbox_bool` 是否等价 |
+  | 4 | `objectAtIndex preboxed (raw send)` / `objectAtIndex native size_t (sugar)` | 1 次 `objectAtIndex:` 取值并 `unbox_ullong`；raw 用预装箱 `Number` 索引（无每步分配，无 pool），sugar 用原生 `size_t` 下标 `ARRAY_OBJECT_AT_INDEX`（每次内部 `box_ullong` + `release`） | 量化“原生下标便利”相对预装箱索引的分配/释放成本（刻意展示差异，名称与 README 解释清楚原因） |
 
-- 用例总数由现有 35 增至 43（低于 harness 的 `OOP_BENCH_MAX_CASES = 128` 上限）。
+- 用例总数由现有 34 增至 42（低于 harness 的 `OOP_BENCH_MAX_CASES = 128` 上限）。
 - `bench_sugar.c` 的索引循环与计时内不重复求值；计时用例里临时装箱索引由糖头内部 `release` 干净处理（已由其测试覆盖）。
-- 验证时除 Debug 下构建运行外，额外用 Release 构建（`build-release`）运行一次 `oop_bench`，确认 `Summary: 43 benchmarks, 43 passed, 0 failed` 并记录 Sugar comparison 组的实测对比数字供用户参考（性能数字不在 CI/测试里做强阈值断言，避免机器噪声导致 flaky）。
+- 验证时除 Debug 下构建运行外，额外用 Release 构建（`build-release`）运行一次 `oop_bench`，确认 `Summary: 42 benchmarks, 42 passed, 0 failed` 并记录 Sugar comparison 组的实测对比数字供用户参考（性能数字不在 CI/测试里做强阈值断言，避免机器噪声导致 flaky）。
 
 ## 6. 文档与脚本引用同步
 

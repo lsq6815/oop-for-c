@@ -95,7 +95,10 @@ int main(void) {
 ```
 
 For a complete end-to-end walkthrough (properties, weak references, `sendSuper`, boxing,
-collections, and MRC), see `examples/person_demo.c` in the repository.
+collections, and MRC), see the mirrored example pair in the repository:
+`examples/person_core_demo.c` (pure `<oop/oop.h>`, CMake target `oop_demo_core`) and
+`examples/person_sugar_demo.c` (using the optional `<oop_sugar/oop_sugar.h>` sugar macros,
+CMake target `oop_demo_sugar`).
 
 ## Building the documentation locally
 

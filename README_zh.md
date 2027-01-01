@@ -98,7 +98,7 @@ cmake --build build-release
 - **Runtime**：`send` 派发、属性访问、对象生命周期、retain/release、自动释放池和方法查找。
 - **工具类**：`String`、`Array`、`Dictionary` 各自的常用操作。
 - **复合场景**：完全通过 `Array` 操作对 `Number` 手写选择排序、基于 `Dictionary` 的小型 FIFO 缓存、对象图构造与释放、重复字符串拼接。
-- **Sugar comparison**（`bench/bench_sugar.c`）：4 对相邻的 raw-vs-糖成对用例（共 8 条）。前三对（`retain+release`、`array count`、`array contains`）用完全相同的 pool 排空节奏验证糖的展开开销与手写 `send`（加手动 `unbox`）是否等价；第四对**刻意**对比预装箱 `Number` 索引的 `objectAtIndex:` 和传原生 `size_t` 下标的 `ARRAY_OBJECT_AT_INDEX`（后者每次调用内部都会装箱并立即释放一个临时 `Number`）——这一对糖版更高的 ns/op 量化的是**原生下标便利的装箱成本**，而不是消息派发变慢。
+- **Sugar comparison**（`bench/bench_sugar.c`）：4 对相邻的 raw-vs-糖成对用例（共 8 条）。第一对（`retain+release`）两边都不用 pool，第 2、3 对（`array count`、`array contains`）用完全相同的 pool 排空节奏，一起验证糖的展开开销与手写 `send`（加手动 `unbox`）是否等价；第四对**刻意**对比预装箱 `Number` 索引的 `objectAtIndex:` 和传原生 `size_t` 下标的 `ARRAY_OBJECT_AT_INDEX`（后者每次调用内部都会装箱并立即释放一个临时 `Number`）——这一对糖版更高的 ns/op 量化的是**原生下标便利的装箱成本**，而不是消息派发变慢。
 
 每个用例在计时前都会先做正确性校验。`oop_bench` 是独立可执行文件，不注册到 CTest。
 

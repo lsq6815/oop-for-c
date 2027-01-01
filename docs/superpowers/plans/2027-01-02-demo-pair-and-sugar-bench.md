@@ -25,7 +25,7 @@
 1. **示例输出与生命周期等价**：糖版替换为 `POOL_NEW`/`POOL_DRAIN` 或 `release` 后不能改变对象存活窗口与 `[dealloc]` 打印顺序；stdout（`0x[0-9a-fA-F]+` 归一化为 `0xADDR` 后）必须与核心版逐字节一致（Task 1 Python 比对脚本锁定）。
 2. **糖版示范真实边界且不引入 MRC 反例**：字典宏参数先 value 后 key；不能出现给已释放对象发消息、向数组塞 `nil`（用 `null()`）、或非 `size_t` 下标误用（Task 1 CTest 运行两 demo + diff 审读锁定）。
 3. **成对基准控制变量**：raw 与 sugar 同对用例的 pool 创建/排空节奏、操作次数与观测累加逻辑一致；每条 `verify` 独立验证真实结果且 `oop_bench` 汇总 `0 failed`（Task 2 运行 `oop_bench` 锁定）。
-4. **harness 枚举与组名兼容**：新增枚举追加在末尾，旧枚举值 0–3 不变；`group_title` 对旧 4 组返回字符串逐字不变，新组为 `"Sugar comparison"`；总用例数 43 ≤ 128；runner 脚本与 CI 无需改动（Task 2 运行普通与 `--machine` 模式检查 `OOP_BENCH_GROUP` 标签锁定）。
+4. **harness 枚举与组名兼容**：新增枚举追加在末尾，旧枚举值 0–3 不变；`group_title` 对旧 4 组返回字符串逐字不变，新组为 `"Sugar comparison"`；总用例数 42（34 旧 + 8 新）≤ 128；runner 脚本与 CI 无需改动（Task 2 运行普通与 `--machine` 模式检查 `OOP_BENCH_GROUP` 标签锁定）。
 5. **零残留旧引用**：除明确不改的历史计划 `docs/superpowers/plans/2026-12-31-oop-c-runtime.md` 和已提交历史外，仓库现行文件（CMake、README、AGENTS、主设计文档、`scripts/quality.py`）不残留指向旧 `person_demo.c` 或已删除 `oop_demo` 目标的指引（Task 3 全仓 grep 检查锁定）。
 
 ---
@@ -126,7 +126,7 @@ git commit -m "feat: add mirror pure-core and sugar example pair"
   - `cmake --build build`（零警告）
   - `./build/oop_bench.exe`（普通模式运行，记录耗时；输出落临时文件读取末尾与 `Sugar comparison` 段）
   - `./build/oop_bench.exe --machine` 同样验证退出码 0（可分开跑或复用一次普通一次机器）
-- Expected: 普通输出含 `== Sugar comparison ==` 与 8 个新用例名称行，末尾 `Summary: 43 benchmarks, 43 passed, 0 failed in ...`；`--machine` 输出含 `OOP_BENCH_GROUP	Sugar comparison` 且最后 `OOP_BENCH_SUMMARY` 字段 `passed == total == 43`、`failed == 0`。旧 4 组组标题字符串保持原样。
+- Expected: 普通输出含 `== Sugar comparison ==` 与 8 个新用例名称行，末尾 `Summary: 42 benchmarks, 42 passed, 0 failed in ...`；`--machine` 输出含 `OOP_BENCH_GROUP	Sugar comparison` 且最后 `OOP_BENCH_SUMMARY` 字段 `passed == total == 42`、`failed == 0`。旧 4 组组标题字符串保持原样。
 - 额外跑 `python scripts/check_contracts.py` 确认 bench 新文件头包含规则通过。
 
 - [ ] **Step 4: Commit**
@@ -203,7 +203,7 @@ cmake --build build-release
 Get-Content "$env:TEMP\oop_bench_release.log" | Select-Object -Last 20
 ```
 （或读取完整输出中的 `== Sugar comparison ==` 段至 `Summary:` 行。）
-Expected: `Summary: 43 benchmarks, 43 passed, 0 failed in ...`，退出码 0。把 Sugar comparison 段 8 行的实测 ns/op 数字留在工具输出里，供最终汇报引用（同时确认旧 4 组标题与 35 个旧用例名照旧输出）。确认 `build-release/` 未被 git 跟踪（检查 `git status --short`，若 `.gitignore` 只忽略 `build/` 导致 `build-release/` 显示未跟踪，则删除临时 `build-release/` 目录或确认忽略规则——**优先运行前检查 `.gitignore`**，若 `build*` 未覆盖 `build-release` 就在跑完后删除 `build-release/` 或改用仓库内忽略路径，保持工作区干净，不修改 `.gitignore` 除非必要）。记录说明：`README.md` 自身建议用 `build-release`，检查 `.gitignore` 是否已含 `build*/` 或 `build-release/`；若未包含，跑完后把 Release 可执行文件与中间文件删除（`Remove-Item -Recurse -Force build-release`）并注明实测已完成，避免留下未跟踪构建产物。
+Expected: `Summary: 42 benchmarks, 42 passed, 0 failed in ...`，退出码 0。把 Sugar comparison 段 8 行的实测 ns/op 数字留在工具输出里，供最终汇报引用（同时确认旧 4 组标题与 34 个旧用例名照旧输出）。确认 `build-release/` 未被 git 跟踪（检查 `git status --short`，若 `.gitignore` 只忽略 `build/` 导致 `build-release/` 显示未跟踪，则删除临时 `build-release/` 目录或确认忽略规则——**优先运行前检查 `.gitignore`**，若 `build*` 未覆盖 `build-release` 就在跑完后删除 `build-release/` 或改用仓库内忽略路径，保持工作区干净，不修改 `.gitignore` 除非必要）。记录说明：`README.md` 自身建议用 `build-release`，检查 `.gitignore` 是否已含 `build*/` 或 `build-release/`；若未包含，跑完后把 Release 可执行文件与中间文件删除（`Remove-Item -Recurse -Force build-release`）并注明实测已完成，避免留下未跟踪构建产物。
 
 - [ ] **Step 6: Commit 文档收尾**
 

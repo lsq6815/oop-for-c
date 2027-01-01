@@ -39,7 +39,7 @@ static void test_lower_mrc_and_copy(void) {
     id s = string_from_cstr("copy me"); /* +1 */
     id s_copy = copy(s);                /* +1 independent copy */
     TEST_ASSERT(s_copy != s);
-    TEST_ASSERT(retain_count(s_copy) >= 1);
+    TEST_ASSERT(retain_count(s_copy) == 1);
     TEST_ASSERT(strcmp(string_cstr(s_copy), "copy me") == 0);
     release(s);
     release(s_copy);
@@ -59,6 +59,8 @@ static void test_lower_value_semantics_and_dispatch(void) {
     id n43 = box_int(43);     /* +1 */
     TEST_ASSERT(equal(n42, n42d));
     TEST_ASSERT(!equal(n42, n43));
+    TEST_ASSERT(!equal(n42, nil));
+    TEST_ASSERT(!equal(nil, n42));
     TEST_ASSERT(hash(n42) == hash(n42d));
 
     TEST_ASSERT(is_kind_of(n42, Number));
@@ -82,6 +84,27 @@ static void test_lower_value_semantics_and_dispatch(void) {
     release(n42);
     release(n42d);
     release(n43);
+    send(pool, sel("drain"));
+}
+
+static void test_lower_pointer_value_semantics(void) {
+    oop_runtime_init();
+    id pool = make_pool();
+    int local_x = 1;
+    int local_y = 2;
+    id p1 = box_ptr(&local_x); /* +1 Pointer */
+    id p2 = box_ptr(&local_x); /* +1 Pointer same address */
+    id p3 = box_ptr(&local_y); /* +1 Pointer different address */
+    TEST_ASSERT(equal(p1, p2));
+    TEST_ASSERT(!equal(p1, p3));
+    TEST_ASSERT(hash(p1) == hash(p2));
+    TEST_ASSERT(is_kind_of(p1, Pointer));
+    TEST_ASSERT(!is_kind_of(p1, Number));
+    TEST_ASSERT(is_member_of(p1, Pointer));
+    TEST_ASSERT(description(p1) != nil);
+    release(p1);
+    release(p2);
+    release(p3);
     send(pool, sel("drain"));
 }
 
@@ -161,6 +184,7 @@ void oop_register_sugar_lowercase_tests(void) {
     oop_test_add("sugar_lower_mrc_and_copy", test_lower_mrc_and_copy, 0);
     oop_test_add("sugar_lower_value_semantics_and_dispatch",
                  test_lower_value_semantics_and_dispatch, 0);
+    oop_test_add("sugar_lower_pointer_value_semantics", test_lower_pointer_value_semantics, 0);
     oop_test_add("sugar_lower_nil_leniency_with_pool", test_lower_nil_leniency_with_pool, 0);
     oop_test_add("sugar_lower_nil_leniency_without_pool", test_lower_nil_leniency_without_pool, 0);
     oop_test_add("sugar_lower_abort_hash_without_pool", test_abort_hash_without_pool, 1);

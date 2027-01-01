@@ -126,9 +126,23 @@ static void test_abort_skip_drain_via_return(void) {
     send(outer, sel("drain"));     /* top pool is orphan, not outer -> oop_fatal */
 }
 
+static void test_abort_retain_pool_via_sugar(void) {
+    oop_runtime_init();
+    id pool = send(send(AutoreleasePool, sel("alloc")), sel("init"));
+    (void)retain(pool); /* pool overrides -retain to abort via oop_fatal */
+}
+
+static void test_abort_release_pool_via_sugar(void) {
+    oop_runtime_init();
+    id pool = send(send(AutoreleasePool, sel("alloc")), sel("init"));
+    release(pool); /* pool overrides -release to abort via oop_fatal */
+}
+
 void oop_register_sugar_pool_tests(void) {
     oop_test_add("sugar_pool_nested_scopes_dealloc_timing", test_pool_nested_scopes_dealloc_timing,
                  0);
+    oop_test_add("sugar_pool_abort_retain_pool_via_sugar", test_abort_retain_pool_via_sugar, 1);
+    oop_test_add("sugar_pool_abort_release_pool_via_sugar", test_abort_release_pool_via_sugar, 1);
     oop_test_add("sugar_pool_sequential_scopes_and_manual_drain",
                  test_pool_sequential_scopes_and_manual_drain, 0);
     oop_test_add("sugar_pool_result_escapes_via_retain", test_pool_result_escapes_via_retain, 0);

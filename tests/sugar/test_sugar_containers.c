@@ -102,7 +102,9 @@ static void test_upper_dict_value_first_and_keys(void) {
     /* Mutable key is privately copied on insertion. */
     id mutable_key = string_from_cstr("orig"); /* +1 */
     DICT_SET_OBJECT_FOR_KEY(d, val, mutable_key);
-    STRING_APPEND_STRING(mutable_key, string_from_cstr("-suffix"));
+    id suffix = string_from_cstr("-suffix"); /* +1 */
+    STRING_APPEND_STRING(mutable_key, suffix);
+    release(suffix);
     id orig_probe = string_from_cstr("orig"); /* +1 */
     TEST_ASSERT_PTR_EQ(DICT_OBJECT_FOR_KEY(d, orig_probe), val);
     release(orig_probe);
@@ -247,6 +249,53 @@ static void test_abort_index_count_without_pool(void) {
     (void)ARRAY_COUNT(a);
 }
 
+static id g_byte_at_number;
+
+static id byte_at_borrowed_no_auto(id self, Method cmd, const id *args, size_t argc) {
+    (void)self;
+    (void)cmd;
+    (void)args;
+    (void)argc;
+    return g_byte_at_number; /* borrowed Number, never autoreleased */
+}
+
+static void test_upper_index_temps_released_without_pool(void) {
+    oop_runtime_init();
+    g_byte_at_number = box_int(77); /* +1 test fixture released before return */
+    /* Deliberately NO AutoreleasePool in this test. */
+    id a = send(Array, sel("new")); /* +1 */
+    id e0 = box_int(10);            /* +1 caller-owned */
+    id e1 = box_int(20);            /* +1 */
+    id e2 = box_int(30);            /* +1 */
+    send(a, sel("addObject:"), e0);
+    send(a, sel("addObject:"), e1);
+
+    /* objectAtIndex: returns borrowed element without autoreleasing. Index helper must
+     * release (not autorelease) its temporary Number or this deterministically aborts. */
+    TEST_ASSERT_PTR_EQ(ARRAY_OBJECT_AT_INDEX(a, 0), e0);
+    ARRAY_REPLACE_OBJECT_AT_INDEX_WITH_OBJECT(a, 1, e2);
+    TEST_ASSERT_PTR_EQ(ARRAY_OBJECT_AT_INDEX(a, 1), e2);
+    ARRAY_REMOVE_OBJECT_AT_INDEX(a, 0);
+    TEST_ASSERT_PTR_EQ(ARRAY_OBJECT_AT_INDEX(a, 0), e2);
+
+    /* String subclass overriding byteAt: to return a borrowed Number without autoreleasing. */
+    Class cls = class_create("TSugarNoPoolByteString", String);
+    class_addMethod(cls, sel("byteAt:"), byte_at_borrowed_no_auto, OOP_OWNERSHIP_AUTO);
+    class_finalize(cls);
+    id s = send(cls, sel("new")); /* +1 */
+    for (size_t i = 0; i < 1000; i++) {
+        TEST_ASSERT(STRING_BYTE_AT(s, i) == 77);
+    }
+
+    release(s);
+    release(e0);
+    release(e1);
+    release(e2);
+    release(a);
+    release(g_byte_at_number);
+    g_byte_at_number = nil;
+}
+
 void oop_register_sugar_containers_tests(void) {
     oop_test_add("sugar_upper_construct_and_init", test_upper_construct_and_init, 0);
     oop_test_add("sugar_upper_array_ops_and_native_index", test_upper_array_ops_and_native_index,
@@ -255,6 +304,8 @@ void oop_register_sugar_containers_tests(void) {
     oop_test_add("sugar_upper_string_length_byte_append", test_upper_string_length_byte_append, 0);
     oop_test_add("sugar_upper_nil_leniency_with_pool", test_upper_nil_leniency_with_pool, 0);
     oop_test_add("sugar_upper_nil_leniency_without_pool", test_upper_nil_leniency_without_pool, 0);
+    oop_test_add("sugar_upper_index_temps_released_without_pool",
+                 test_upper_index_temps_released_without_pool, 0);
     oop_test_add("sugar_upper_abort_array_index_out_of_range", test_abort_array_index_out_of_range,
                  1);
     oop_test_add("sugar_upper_abort_array_negative_index_wrap",

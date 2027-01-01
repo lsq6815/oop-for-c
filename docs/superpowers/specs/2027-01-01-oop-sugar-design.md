@@ -84,7 +84,7 @@
 
 ### 契约检查器（`scripts/check_contracts.py`）与自测
 
-- 角括号包含白名单新增精确匹配 `<oop_sugar/oop_sugar.h>`；`<oop/oop_*.h>` 仍然禁止外部与测试直接引用。`src/sugar` 不存在，平台宏禁令对 `include/oop_sugar/` 自然生效。
+- 包含白名单新增精确匹配 `<oop_sugar/oop_sugar.h>`（允许角括号或精确同名引号形式），但 **`src/` 与 `include/oop/` 下的核心源码和核心头禁止包含它**（防核心反向依赖糖；`<oop/oop.h>` 的零糖宏污染另有 `tests/test_core_header_purity.c` 编译期兜底，linter 目录禁令由 `test_check_contracts.py` 单测锁定）。`<oop/oop_*.h>` 仍然禁止外部与测试直接引用。`src/sugar` 不存在，平台宏禁令对 `include/oop_sugar/` 自然生效。
 - 测试注册检查拆分为两套独立校验，各自闭环：
   - 核心套件：`tests/test_*.c`（排除 `test_main.c`）中的 `oop_register_*_tests` 必须与 `tests/test_main.c` 中的声明与调用一一对应。
   - 糖套件：`tests/sugar/test_*.c`（排除 `test_main.c`）中的 `oop_register_*_tests` 必须与 `tests/sugar/test_main.c` 中的声明与调用一一对应，且不允许糖测试定义漏进核心 `test_main.c` 后造成跨套件混淆（用测试保证：核心 main 不声明糖套件函数）。

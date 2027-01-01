@@ -59,7 +59,8 @@ static void test_pool_nested_scopes_dealloc_timing(void) {
 
         TEST_ASSERT(g_pool_dealloc_b == 1);
         TEST_ASSERT(g_pool_dealloc_a == 0);
-        /* Proves outer pool is still on top: retain_count autoreleases a Number. */
+        /* Object a is still alive with refcount 1 and retain_count finds an active pool;
+         * the outer pool's survival until its own drain is verified by g_pool_dealloc_a below. */
         TEST_ASSERT(retain_count(a) == 1);
 
         POOL_DRAIN;

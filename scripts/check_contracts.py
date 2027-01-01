@@ -163,9 +163,15 @@ def check_source_text(rel_path: str, raw_text: str) -> list:
     clean = blank_c_literals(no_comments)
     found = []  # (offset, message)
 
+    core_no_sugar = rel.startswith("src/") or rel.startswith("include/oop/")
+
     for m in _INCLUDE_ANGLE_RE.finditer(no_comments):
         header = m.group(1).strip()
-        if header not in STD_C11_HEADERS and header not in (
+        if header == SUGAR_PUBLIC_HEADER_INCLUDE and core_no_sugar:
+            found.append(
+                (m.start(), f"header <{header}> is forbidden in core runtime code ({rel})")
+            )
+        elif header not in STD_C11_HEADERS and header not in (
             PUBLIC_HEADER_INCLUDE,
             SUGAR_PUBLIC_HEADER_INCLUDE,
         ):
@@ -173,7 +179,11 @@ def check_source_text(rel_path: str, raw_text: str) -> list:
 
     for m in _INCLUDE_QUOTE_RE.finditer(no_comments):
         header = m.group(1).strip()
-        if header in (PUBLIC_HEADER_INCLUDE, SUGAR_PUBLIC_HEADER_INCLUDE):
+        if header == SUGAR_PUBLIC_HEADER_INCLUDE and core_no_sugar:
+            found.append(
+                (m.start(), f'quoted header "{header}" is forbidden in core runtime code ({rel})')
+            )
+        elif header in (PUBLIC_HEADER_INCLUDE, SUGAR_PUBLIC_HEADER_INCLUDE):
             continue
         if "/" in header or "\\" in header or header.startswith(".."):
             found.append((m.start(), f'quoted include "{header}" must not use a path or ..'))

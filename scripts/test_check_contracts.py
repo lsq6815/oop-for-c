@@ -129,9 +129,26 @@ class RepoInvariantTests(unittest.TestCase):
 
     def test_sugar_header_include_rules(self) -> None:
         self.assertEqual(cc.SUGAR_PUBLIC_HEADER_INCLUDE, "oop_sugar/oop_sugar.h")
-        for rel in ("tests/a.c", "src/core/a.c", "include/oop_sugar/oop_sugar.h"):
+        allowed_dirs = (
+            "tests/a.c",
+            "tests/sugar/a.c",
+            "bench/b.c",
+            "examples/e.c",
+            "include/oop_sugar/oop_sugar.h",
+        )
+        for rel in allowed_dirs:
             self.assertEqual(cc.check_source_text(rel, "#include <oop_sugar/oop_sugar.h>\n"), [], rel)
             self.assertEqual(cc.check_source_text(rel, '#include "oop_sugar/oop_sugar.h"\n'), [], rel)
+        forbidden_core_paths = (
+            "src/core/a.c",
+            "src/stdlib/a.c",
+            "src/a.c",
+            "include/oop/oop.h",
+            "include/oop/oop_types.h",
+        )
+        for rel in forbidden_core_paths:
+            self.assertTrue(cc.check_source_text(rel, "#include <oop_sugar/oop_sugar.h>\n"), rel)
+            self.assertTrue(cc.check_source_text(rel, '#include "oop_sugar/oop_sugar.h"\n'), rel)
         self.assertEqual(cc.check_source_text("tests/sugar/a.c", '#include "test_harness.h"\n'), [])
         self.assertTrue(cc.check_source_text("tests/a.c", "#include <oop_sugar/private.h>\n"))
         self.assertTrue(cc.check_source_text("tests/a.c", '#include "sub/oop_sugar.h"\n'))

@@ -40,6 +40,32 @@ static inline int oop_sugar_detail_int_or_zero(id r) {
     return r == nil ? 0 : unbox_int(r);
 }
 
+static inline id oop_sugar_detail_object_at_index(id arr, size_t index) {
+    id index_number = box_ullong((unsigned long long)index);
+    id result = send(arr, sel("objectAtIndex:"), index_number);
+    send(index_number, sel("release"));
+    return result;
+}
+
+static inline void oop_sugar_detail_replace_object_at_index(id arr, size_t index, id obj) {
+    id index_number = box_ullong((unsigned long long)index);
+    (void)send(arr, sel("replaceObjectAtIndex:withObject:"), index_number, obj);
+    send(index_number, sel("release"));
+}
+
+static inline void oop_sugar_detail_remove_object_at_index(id arr, size_t index) {
+    id index_number = box_ullong((unsigned long long)index);
+    (void)send(arr, sel("removeObjectAtIndex:"), index_number);
+    send(index_number, sel("release"));
+}
+
+static inline int oop_sugar_detail_string_byte_at(id str, size_t index) {
+    id index_number = box_ullong((unsigned long long)index);
+    id result = send(str, sel("byteAt:"), index_number);
+    send(index_number, sel("release"));
+    return oop_sugar_detail_int_or_zero(result);
+}
+
 #endif
 /** @endcond */
 
@@ -144,6 +170,177 @@ static inline int oop_sugar_detail_int_or_zero(id r) {
  * @return The `Null` singleton object (`id`, +0, immortal); safe to place in containers.
  */
 #define null() send(Null, sel("null"))
+
+/**
+ * @brief Allocate an uninitialized instance of class `cls` (`+alloc`).
+ * @param cls Class handle (`Class` / `id`, or `nil` which returns `nil`).
+ * @return New instance (`id`, **+1**, caller owns); pair with `OBJECT_INIT` or release after use.
+ * @warning Aborts via `oop_fatal` for metaclass, abstract `Value`, or INTERNAL classes.
+ */
+#define OBJECT_ALLOC(cls) send((cls), sel("alloc"))
+
+/**
+ * @brief Allocate and initialize an instance of class `cls` (`+new`).
+ * @param cls Class handle (`Class` / `id`, or `nil` which returns `nil`).
+ * @return Initialized instance (`id`, **+1**, caller owns).
+ * @warning Aborts via `oop_fatal` for metaclass, abstract `Value`, or INTERNAL classes.
+ */
+#define OBJECT_NEW(cls) send((cls), sel("new"))
+
+/**
+ * @brief Send `-init` to an allocated instance.
+ * @param obj Allocated instance (`id` or `nil`).
+ * @return Initialized object (`id`, +0, `self` on success; `nil` when `obj` is `nil`).
+ * @warning Aborts via `oop_fatal` according to the receiver class's `-init` contract (e.g. double
+ * `init` on an `AutoreleasePool`).
+ */
+#define OBJECT_INIT(obj) send((obj), sel("init"))
+
+/**
+ * @brief Return the number of elements in an `Array` (`-count`).
+ * @param arr Array receiver (`id` or `nil`).
+ * @return Element count as `size_t` (`0` when `arr` is `nil`).
+ * @warning Aborts via `oop_fatal` on non-`nil` `arr` without an active pool or wrong class.
+ */
+#define ARRAY_COUNT(arr) oop_sugar_detail_size_or_zero(send((arr), sel("count")))
+
+/**
+ * @brief Return the element at native C index `index` (`-objectAtIndex:`).
+ * @param arr Array receiver (`id` or `nil`).
+ * @param index C `size_t` index; boxed internally to a temporary `Number` that is immediately
+ * released after the call (never autoreleased, no leak). A negative integer converted to `size_t`
+ * becomes a huge value and aborts on bounds check.
+ * @return Borrowed element `id` (+0), or `nil` when `arr` is `nil`. Index macro evaluates `arr` and
+ * `index` exactly once each.
+ * @warning Aborts via `oop_fatal` on out-of-range index (deterministic abort on `nil` `arr` never
+ * occurs because `send(nil, ...)` returns `nil` before bounds check).
+ */
+#define ARRAY_OBJECT_AT_INDEX(arr, index) oop_sugar_detail_object_at_index((arr), (size_t)(index))
+
+/**
+ * @brief Append a non-`nil` object to an `Array` (`-addObject:`).
+ * @param arr Array receiver (`id` or `nil`).
+ * @param obj Element to retain and append (`id` non-`nil` for non-`nil` `arr`).
+ * @warning Aborts via `oop_fatal` on non-`nil` `arr` when `obj` is `nil` or `arr` is not an Array.
+ */
+#define ARRAY_ADD_OBJECT(arr, obj) ((void)send((arr), sel("addObject:"), (obj)))
+
+/**
+ * @brief Replace an element at native C index `index` (`-replaceObjectAtIndex:withObject:`).
+ * @param arr Array receiver (`id` or `nil`).
+ * @param index C `size_t` index (boxed and released internally by the sugar helper).
+ * @param obj Replacement object (`id`, must be non-`nil` for non-`nil` `arr`).
+ * @warning Aborts via `oop_fatal` on out-of-range index, `nil` replacement, or wrong receiver
+ * class.
+ */
+#define ARRAY_REPLACE_OBJECT_AT_INDEX_WITH_OBJECT(arr, index, obj)                                 \
+    oop_sugar_detail_replace_object_at_index((arr), (size_t)(index), (obj))
+
+/**
+ * @brief Remove the element at native C index `index` (`-removeObjectAtIndex:`).
+ * @param arr Array receiver (`id` or `nil`).
+ * @param index C `size_t` index (boxed and released internally by the sugar helper).
+ * @warning Aborts via `oop_fatal` on out-of-range index or wrong receiver class.
+ */
+#define ARRAY_REMOVE_OBJECT_AT_INDEX(arr, index)                                                   \
+    oop_sugar_detail_remove_object_at_index((arr), (size_t)(index))
+
+/**
+ * @brief Remove all elements from an `Array` (`-removeAllObjects`).
+ * @param arr Array receiver (`id` or `nil`).
+ */
+#define ARRAY_REMOVE_ALL_OBJECTS(arr) ((void)send((arr), sel("removeAllObjects")))
+
+/**
+ * @brief Test whether an `Array` contains an element by `isEqual:` (`-containsObject:`).
+ * @param arr Array receiver (`id` or `nil`).
+ * @param obj Element to search for (`id`, non-`nil` for non-`nil` `arr`).
+ * @return `bool` (`false` when `arr` is `nil`).
+ * @warning Aborts via `oop_fatal` if `obj` is `nil` with non-`nil` `arr`, or without an active
+ * pool.
+ */
+#define ARRAY_CONTAINS_OBJECT(arr, obj)                                                            \
+    oop_sugar_detail_bool_or_false(send((arr), sel("containsObject:"), (obj)))
+
+/**
+ * @brief Return the number of key-value pairs in a `Dictionary` (`-count`).
+ * @param dict Dictionary receiver (`id` or `nil`).
+ * @return Entry count as `size_t` (`0` when `dict` is `nil`).
+ * @warning Aborts via `oop_fatal` on non-`nil` `dict` without an active pool or wrong class.
+ */
+#define DICT_COUNT(dict) oop_sugar_detail_size_or_zero(send((dict), sel("count")))
+
+/**
+ * @brief Look up a value by key (`-objectForKey:`).
+ * @param dict Dictionary receiver (`id` or `nil`).
+ * @param key Key object (`id`, or `nil` which returns `nil`).
+ * @return Borrowed value `id` (+0) or `nil` if absent / `key` or `dict` is `nil`.
+ */
+#define DICT_OBJECT_FOR_KEY(dict, key) send((dict), sel("objectForKey:"), (key))
+
+/**
+ * @brief Insert or replace a value for a key (`-setObject:forKey:`).
+ * @param dict Dictionary receiver (`id` or `nil`).
+ * @param value Value to store (`id`, retained by the dictionary). **Value comes before key** to
+ * preserve exact selector parameter order (`args[0]` is value).
+ * @param key Key object (`id`, privately `-copy`ed by the dictionary).
+ * @warning Aborts via `oop_fatal` on `nil` `value` or `nil` `key` with non-`nil` `dict`,
+ * non-copyable key, or key callback mutating the dictionary.
+ */
+#define DICT_SET_OBJECT_FOR_KEY(dict, value, key)                                                  \
+    ((void)send((dict), sel("setObject:forKey:"), (value), (key)))
+
+/**
+ * @brief Remove an entry for a key (`-removeObjectForKey:`).
+ * @param dict Dictionary receiver (`id` or `nil`).
+ * @param key Key object (`id`, or `nil` which is a no-op).
+ */
+#define DICT_REMOVE_OBJECT_FOR_KEY(dict, key)                                                      \
+    ((void)send((dict), sel("removeObjectForKey:"), (key)))
+
+/**
+ * @brief Remove all entries from a `Dictionary` (`-removeAllObjects`).
+ * @param dict Dictionary receiver (`id` or `nil`).
+ */
+#define DICT_REMOVE_ALL_OBJECTS(dict) ((void)send((dict), sel("removeAllObjects")))
+
+/**
+ * @brief Return an array of all keys in a `Dictionary` (`-allKeys`).
+ * @param dict Dictionary receiver (`id` or `nil`).
+ * @return New `Array` of retained keys as `id` (**+0 autoreleased**, order unspecified), `nil` if
+ * `dict` is `nil`.
+ * @warning Aborts via `oop_fatal` on non-`nil` `dict` without an active pool.
+ */
+#define DICT_ALL_KEYS(dict) send((dict), sel("allKeys"))
+
+/**
+ * @brief Return the byte length of a `String` (`-length`).
+ * @param str String receiver (`id` or `nil`).
+ * @return Byte count (excluding trailing NUL) as `size_t` (`0` when `str` is `nil`).
+ * @warning Aborts via `oop_fatal` on non-`nil` `str` without an active pool or wrong class.
+ */
+#define STRING_LENGTH(str) oop_sugar_detail_size_or_zero(send((str), sel("length")))
+
+/**
+ * @brief Return the unsigned byte at native C index `index` (`-byteAt:`).
+ * @param str String receiver (`id` or `nil`).
+ * @param index C `size_t` byte index (boxed and released internally by the sugar helper).
+ * @return Byte value in `0..255` as `int` (`0` when `str` is `nil` or result is `nil`). Evaluates
+ * `str` and `index` once each; result is an independent autoreleased `Number` unboxed after the
+ * index temporary is released.
+ * @warning Aborts via `oop_fatal` on out-of-range index or without an active pool on non-`nil`
+ * `str`.
+ */
+#define STRING_BYTE_AT(str, index) oop_sugar_detail_string_byte_at((str), (size_t)(index))
+
+/**
+ * @brief Append another `String`'s bytes to a mutable `String` (`-appendString:`).
+ * @param str Mutable String receiver (`id` or `nil`).
+ * @param other String object to append (`id`, must be non-`nil` String for non-`nil` `str`;
+ * self-append `str == other` is supported).
+ * @warning Aborts via `oop_fatal` when `other` is `nil` or not a `String` with non-`nil` `str`.
+ */
+#define STRING_APPEND_STRING(str, other) ((void)send((str), sel("appendString:"), (other)))
 
 /** @} */
 

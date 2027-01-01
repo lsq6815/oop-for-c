@@ -5,6 +5,7 @@
 #include <time.h>
 
 void oop_register_sugar_lowercase_tests(void);
+void oop_register_sugar_containers_tests(void);
 
 /* Wall-clock seconds using C11 timespec_get when the C library provides it;
  * MinGW's MSVCRT target lacks it, so fall back to standard clock(). */
@@ -31,6 +32,7 @@ static void emit_test_field(const char *text) {
 
 static void register_all_tests(void) {
     oop_register_sugar_lowercase_tests();
+    oop_register_sugar_containers_tests();
 }
 
 int main(int argc, char **argv) {

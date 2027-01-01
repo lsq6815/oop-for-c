@@ -137,6 +137,76 @@ id box_ptr(void *p);
  */
 void *unbox_ptr(id p);
 
+/**
+ * @brief Type-dispatching sugar (ISO C11 `_Generic`) that expands to the matching C boxing
+ * function.
+ *
+ * Supports exactly the same 12 target types as unbox_as(): `bool`, `short`, `unsigned short`,
+ * `int`, `unsigned int`, `long`, `unsigned long`, `long long`, `unsigned long long`, `float`,
+ * `double`, and `void *` (`box_ptr`). Typedefs such as `size_t` and `int64_t` match their
+ * underlying fundamental type automatically. Top-level `const` on scalar values is ignored.
+ *
+ * Kept strictly symmetric with unbox_as(): strings are NOT auto-boxed (use string_from_cstr() or
+ * string_from_bytes() to construct a `String` and string_cstr() to borrow its buffer, which have
+ * their own copy/borrow lifetime rules), and narrow `char`/`signed char`/`unsigned char` are not
+ * listed (cast to `int`/`unsigned int` or call `box_int`/`box_uint` explicitly). Other unsupported
+ * types (`long double`, `id` objects, typed pointers such as `int *`, etc.) fail to compile rather
+ * than converting implicitly. The controlling expression `v` is evaluated at most once (in the
+ * selected call; `_Generic` itself does not evaluate it). Ownership matches the underlying function
+ * (`+1`, caller must release or autorelease). Beware of `NULL`: if `NULL` is `0` it boxes to
+ * integer `0`, whereas `((void *)0)` boxes to a `Pointer` (`0x0`) — use `nil` or null_object() for
+ * object emptiness.
+ *
+ * @param v Primitive numeric value or `void *` expression to box (evaluated once).
+ * @return Newly allocated `Number` or `Pointer` object (**+1**, caller owns).
+ */
+#define box(v)                                                                                     \
+    _Generic((v),                                                                                  \
+        bool: box_bool,                                                                            \
+        short: box_short,                                                                          \
+        unsigned short: box_ushort,                                                                \
+        int: box_int,                                                                              \
+        unsigned int: box_uint,                                                                    \
+        long: box_long,                                                                            \
+        unsigned long: box_ulong,                                                                  \
+        long long: box_llong,                                                                      \
+        unsigned long long: box_ullong,                                                            \
+        float: box_float,                                                                          \
+        double: box_double,                                                                        \
+        void *: box_ptr)(v)
+
+/**
+ * @brief Type-dispatching sugar (ISO C11 `_Generic`) selecting an `unbox_*` function by result type
+ * `T`.
+ *
+ * Supports the exact same 12 types as box(): `bool`, `short`, `unsigned short`, `int`,
+ * `unsigned int`, `long`, `unsigned long`, `long long`, `unsigned long long`, `float`, `double`,
+ * and `void *` (`unbox_ptr`). Typedefs (e.g. `size_t`, `int64_t`) match when they alias one of
+ * those types. `obj` is evaluated once and passed to the selected function. For narrower
+ * integer types not listed here (such as `char`), unbox to `int` or `unsigned int` and cast
+ * explicitly. Strings use string_cstr() rather than this macro.
+ *
+ * @param T Desired result C type (see supported list above); not evaluated at runtime.
+ * @param obj Non-`nil` `Number` object (or `Pointer` when `T` is `void *`); evaluated once.
+ * @return Unboxed C value converted according to the selected `unbox_*` rules.
+ * @warning Aborts via `oop_fatal` if `obj` is `nil` or not an instance of the expected class
+ * (`Number`, or `Pointer` for `void *`).
+ */
+#define unbox_as(T, obj)                                                                           \
+    _Generic((T)0,                                                                                 \
+        bool: unbox_bool,                                                                          \
+        short: unbox_short,                                                                        \
+        unsigned short: unbox_ushort,                                                              \
+        int: unbox_int,                                                                            \
+        unsigned int: unbox_uint,                                                                  \
+        long: unbox_long,                                                                          \
+        unsigned long: unbox_ulong,                                                                \
+        long long: unbox_llong,                                                                    \
+        unsigned long long: unbox_ullong,                                                          \
+        float: unbox_float,                                                                        \
+        double: unbox_double,                                                                      \
+        void *: unbox_ptr)(obj)
+
 /** @} */
 
 /**

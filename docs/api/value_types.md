@@ -84,6 +84,33 @@ All `unbox_*` functions (in @ref boxing) accept a `Number` **or any `Number` sub
   `float`, clamping finite magnitudes above `FLT_MAX` to `+FLT_MAX` or `-FLT_MAX` while preserving
   `NaN` and infinities.
 
+### Type-dispatching convenience macros (`box` / `unbox_as`)
+
+For callers who prefer type dispatch at the call site, `oop_value.h` (via `<oop/oop.h>`) provides two
+pure ISO C11 `_Generic` macros (in @ref boxing). They only expand to the C functions above — no GNU
+extensions and no change to conversion rules.
+
+The two macros support the **exact same 12 types** (plus typedefs aliasing them, such as `size_t`,
+`int64_t`, `uint64_t`): `bool`, `short`, `unsigned short`, `int`, `unsigned int`, `long`,
+`unsigned long`, `long long`, `unsigned long long`, `float`, `double`, and `void *` (`box_ptr` /
+`unbox_ptr`). Each `box(v)` branch calls the matching `box_*` function.
+
+- `box(v)` returns **+1** just like the underlying `box_*` function, and evaluates `v` exactly once
+  (the `_Generic` controlling expression is not evaluated). Top-level `const` on scalars is ignored.
+  Note that `NULL` itself is either integer `0` (boxes to `Number(0)`) or `((void *)0)` (boxes to
+  `Pointer(0x0)`) depending on the platform definition — use `nil` or `null_object()` when object
+  emptiness is meant.
+- `unbox_as(T, obj)` selects the `unbox_*` function returning `T` and evaluates `obj` once. It
+  **aborts** via `oop_fatal` on `nil` or a non-`Number` (or non-`Pointer` for `void *`), just like the
+  underlying function, using the conversion rules above.
+- Strings are deliberately excluded from `box` and `unbox_as`: string construction copies
+  (`string_from_cstr` / `string_from_bytes`, returning a new **+1** `String`) while `string_cstr`
+  borrows the internal NUL-terminated buffer (invalidated on mutation or deallocation), so strings
+  do not have a symmetric `box_*`/`unbox_*` value pair. Use those string entry points directly.
+- Unsupported types (`char`/`signed char`/`unsigned char`, `long double`, `char *`, `id`, typed
+  pointers such as `int *`, etc.) **fail to compile** with no matching generic association rather
+  than being guessed. Cast explicitly (e.g. `(int)c` for `char`) or call `box_int` / `box_ptr` directly.
+
 ## `Pointer`
 
 `Pointer` is a concrete `Value` subclass wrapping a single `void *` value. Construct and read with

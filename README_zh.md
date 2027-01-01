@@ -9,7 +9,7 @@ English README: [README.md](README.md)。
 - **自洽的对象模型**：每个对象都有类，每个类本身也是对象、是元类的实例。完整的 `isa` / `superclass` 链都在（`Object` → `ObjectMeta`、元类链、根元类的父类是根类），支持实例方法、类方法和 `sendSuper`。
 - **运行时建类**：`class_create`、`class_addProperty`、`class_addMethod`、`class_addClassMethod`、`class_replaceMethod`、`class_finalize`。类在实例化前定型：计算实例大小和字段偏移，并检查抽象类要求。字段只能在定型前添加；方法随时可以新增或替换，对已有实例立即生效。
 - **方法和字段都是运行时对象**：`Selector`、`Method`、`Property` 各自是类，也有自己的实例。`Property` 就是字段：它保存修饰、存储槽偏移，以及自动生成的 getter/setter 两个 `Method`。没有独立的 ivar 对象，也不直接暴露字段；getter/setter 就是普通方法，走 `send`。
-- **统一消息入口**：`send(receiver, selector, ...)` 只接收和返回对象。原生值用 `box_*` / `unbox_*`（Number）、`box_ptr` / `unbox_ptr`（Pointer）、`string_from_*`（String）手动装箱、拆箱。
+- **统一消息入口**：`send(receiver, selector, ...)` 只接收和返回对象。原生值用 `box_*` / `unbox_*`（Number）、`box_ptr` / `unbox_ptr`（Pointer）、`string_from_*`（String）装箱、拆箱；对于上述数值与 `void *` 共 12 种类型，也可使用纯 C11 `_Generic` 糖宏 `box(v)` 和 `unbox_as(T, obj)`（字符串仍走 `string_from_*` / `string_cstr`）。
 - **完整的 MRC**：`retain` / `release` / `autorelease`、`retainCount`、可嵌套的 `AutoreleasePool`，以及 strong / weak / copy / assign 属性修饰、weak 自动置 nil、返回值所有权约定。`alloc` / `new` / `copy` / `mutableCopy` 默认返回 +1，其余方法返回 +0；最终的所有权标志记录在每个 `Method` 对象上，注册时可显式覆盖。
 - **基础类库**：`Object`、`ObjectMeta`、抽象类 `Value`、`Number`、`Pointer`、`Null`（把 `nil` 装箱以便放入容器）、`String`、`Array`、`Dictionary`、`AutoreleasePool`，以及内部描述类 `Selector`、`Method`、`Property`。
 - **失败即终止**：违反运行时契约时向 `stderr` 打印 `oop: ...` 诊断并 `abort()`。给 `nil` 发消息返回 `nil`；找不到选择器则终止。
@@ -150,7 +150,7 @@ int main(void) {
 ## 需要知道的运行时规则
 
 - **只传对象**：`send` 的参数和返回值都是对象（`id` 或其 typedef 别名）。参数个数由选择器的冒号数决定（`setName:` 一个参数，`setObject:forKey:` 两个）。原生值手动装箱。
-- **所有权**：选择器第一个词**恰好**是 `alloc`、`new`、`copy`、`mutableCopy` 的方法默认返回 +1（调用者拥有一份引用）；其他方法返回 +0（借出或 autorelease）。`box_*`、`string_from_*`、容器的 `copy`、`alloc`/`new` 产生 +1 对象。把 +1 对象传给 setter 或容器**不会**转移调用者的 +1：被调方自己 retain 或 copy，调用者仍须释放自己那一份。
+- **所有权**：选择器第一个词**恰好**是 `alloc`、`new`、`copy`、`mutableCopy` 的方法默认返回 +1（调用者拥有一份引用）；其他方法返回 +0（借出或 autorelease）。`box_*`、`box(v)`、`string_from_*`、容器的 `copy`、`alloc`/`new` 产生 +1 对象。把 +1 对象传给 setter 或容器**不会**转移调用者的 +1：被调方自己 retain 或 copy，调用者仍须释放自己那一份。
 - **自动释放池**：会创建并返回 +0 新对象的方法（如 `isEqual:`、`hash`、`description`、`allKeys`）在返回前对结果 autorelease，因此调用时需要活跃的 `AutoreleasePool`。池可以嵌套，按后进先出顺序 drain。池必须用 `alloc` + `init`（或 `new`）创建，用 `drain` 结束，`drain` 同时释放池自身。
 - **弱引用**：`weak` 是属性修饰：setter 不 retain；目标销毁时字段自动变成 `nil`。持有者 `dealloc` 时会把自己的弱槽从目标链表上摘除。
 - **失败处理**：找不到选择器、非法属性/方法操作、索引越界、参数类型不符、过度释放、池误用等都会打印 `oop:` 诊断并中止。没有异常机制，也没有错误码返回。

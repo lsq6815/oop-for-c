@@ -2,6 +2,7 @@
 #include "test_harness.h"
 #include <float.h>
 #include <limits.h>
+#include <stdint.h>
 
 static id make_pool(void) {
     return send(send(AutoreleasePool, sel("alloc")), sel("init"));
@@ -163,10 +164,164 @@ static void test_abort_unbox_wrong_type(void) {
     (void)unbox_int((id)Object);
 }
 
+static void test_box_macro_numeric_types(void) {
+    oop_runtime_init();
+    id pool = make_pool();
+    id owned = box(42);
+    send(pool, sel("drain"));
+    TEST_ASSERT_INT_EQ(unbox_int(owned), 42);
+    send(owned, sel("release"));
+
+    id n;
+    n = box(true);
+    TEST_ASSERT(unbox_bool(n) == true);
+    send(n, sel("release"));
+    n = box((short)-1234);
+    TEST_ASSERT_INT_EQ(unbox_short(n), -1234);
+    send(n, sel("release"));
+    n = box((unsigned short)65000u);
+    TEST_ASSERT(unbox_ushort(n) == 65000u);
+    send(n, sel("release"));
+    n = box(-77);
+    TEST_ASSERT_INT_EQ(unbox_int(n), -77);
+    send(n, sel("release"));
+    n = box(UINT_MAX);
+    TEST_ASSERT(unbox_uint(n) == UINT_MAX);
+    TEST_ASSERT(unbox_llong(n) == 4294967295LL);
+    send(n, sel("release"));
+    n = box(-123456L);
+    TEST_ASSERT(unbox_long(n) == -123456L);
+    send(n, sel("release"));
+    n = box(ULONG_MAX);
+    TEST_ASSERT(unbox_ulong(n) == ULONG_MAX);
+    send(n, sel("release"));
+    n = box(LLONG_MIN);
+    TEST_ASSERT(unbox_llong(n) == LLONG_MIN);
+    send(n, sel("release"));
+    n = box(ULLONG_MAX);
+    TEST_ASSERT(unbox_ullong(n) == ULLONG_MAX);
+    send(n, sel("release"));
+    n = box(1.25f);
+    TEST_ASSERT(unbox_float(n) == 1.25f);
+    TEST_ASSERT(unbox_double(n) == 1.25);
+    send(n, sel("release"));
+    n = box(-2.5);
+    TEST_ASSERT(unbox_double(n) == -2.5);
+    send(n, sel("release"));
+
+    const int ci = 314;
+    n = box(ci);
+    TEST_ASSERT_INT_EQ(unbox_int(n), 314);
+    send(n, sel("release"));
+
+    int i = 10;
+    n = box(i++);
+    TEST_ASSERT_INT_EQ(unbox_int(n), 10);
+    TEST_ASSERT_INT_EQ(i, 11);
+    send(n, sel("release"));
+}
+
+static void test_box_macro_pointers(void) {
+    oop_runtime_init();
+    int target = 9;
+    void *vp = &target;
+    id p = box(vp);
+    TEST_ASSERT_PTR_EQ(unbox_ptr(p), &target);
+    send(p, sel("release"));
+
+    void *nullp = NULL;
+    p = box(nullp);
+    TEST_ASSERT(p != nil);
+    TEST_ASSERT_PTR_EQ(unbox_ptr(p), NULL);
+    send(p, sel("release"));
+}
+
+static void test_unbox_as_macro_types(void) {
+    oop_runtime_init();
+    id n;
+
+    n = box_bool(true);
+    TEST_ASSERT(unbox_as(bool, n) == true);
+    send(n, sel("release"));
+    n = box_short(-12);
+    TEST_ASSERT(unbox_as(short, n) == -12);
+    send(n, sel("release"));
+    n = box_ushort(64000u);
+    TEST_ASSERT(unbox_as(unsigned short, n) == 64000u);
+    send(n, sel("release"));
+    n = box_int(-321);
+    TEST_ASSERT(unbox_as(int, n) == -321);
+    send(n, sel("release"));
+    n = box_uint(4000000000u);
+    TEST_ASSERT(unbox_as(unsigned int, n) == 4000000000u);
+    send(n, sel("release"));
+    n = box_long(-98765L);
+    TEST_ASSERT(unbox_as(long, n) == -98765L);
+    send(n, sel("release"));
+    n = box_ulong(ULONG_MAX);
+    TEST_ASSERT(unbox_as(unsigned long, n) == ULONG_MAX);
+    send(n, sel("release"));
+    n = box_llong(LLONG_MIN);
+    TEST_ASSERT(unbox_as(long long, n) == LLONG_MIN);
+    send(n, sel("release"));
+    n = box_ullong(ULLONG_MAX);
+    TEST_ASSERT(unbox_as(unsigned long long, n) == ULLONG_MAX);
+    send(n, sel("release"));
+    n = box_float(2.5f);
+    TEST_ASSERT(unbox_as(float, n) == 2.5f);
+    send(n, sel("release"));
+    n = box_double(-6.75);
+    TEST_ASSERT(unbox_as(double, n) == -6.75);
+    send(n, sel("release"));
+
+    int raw_target = 4;
+    n = box_ptr(&raw_target);
+    TEST_ASSERT_PTR_EQ(unbox_as(void *, n), &raw_target);
+    send(n, sel("release"));
+
+    n = box_ullong(123);
+    size_t sz = unbox_as(size_t, n);
+    TEST_ASSERT(sz == (size_t)123);
+    send(n, sel("release"));
+    n = box_llong(-7);
+    int64_t i64 = unbox_as(int64_t, n);
+    TEST_ASSERT(i64 == -7);
+    send(n, sel("release"));
+    n = box_ullong(99);
+    uint64_t u64 = unbox_as(uint64_t, n);
+    TEST_ASSERT(u64 == (uint64_t)99);
+    send(n, sel("release"));
+
+    n = box_double(-3.7);
+    TEST_ASSERT(unbox_as(int, n) == -3);
+    send(n, sel("release"));
+    n = box_int(5);
+    TEST_ASSERT(unbox_as(double, n) == 5.0);
+    send(n, sel("release"));
+
+    id items[2] = {box_int(11), box_int(22)};
+    size_t idx = 0;
+    int first = unbox_as(int, items[idx++]);
+    TEST_ASSERT_INT_EQ(first, 11);
+    TEST_ASSERT(idx == 1);
+    send(items[0], sel("release"));
+    send(items[1], sel("release"));
+}
+
+static void test_abort_unbox_as_wrong_type(void) {
+    oop_runtime_init();
+    id p = box_ptr(NULL);
+    (void)unbox_as(int, p);
+}
+
 void oop_register_number_tests(void) {
     oop_test_add("integer_boxes_roundtrip", test_integer_boxes_roundtrip, 0);
     oop_test_add("float_and_conversions", test_float_and_conversions, 0);
     oop_test_add("number_equality_and_hash", test_number_equality_and_hash, 0);
     oop_test_add("number_copy_returns_same_retained", test_number_copy_returns_same_retained, 0);
+    oop_test_add("box_macro_numeric_types", test_box_macro_numeric_types, 0);
+    oop_test_add("box_macro_pointers", test_box_macro_pointers, 0);
+    oop_test_add("unbox_as_macro_types", test_unbox_as_macro_types, 0);
     oop_test_add("abort_unbox_wrong_type", test_abort_unbox_wrong_type, 1);
+    oop_test_add("abort_unbox_as_wrong_type", test_abort_unbox_as_wrong_type, 1);
 }

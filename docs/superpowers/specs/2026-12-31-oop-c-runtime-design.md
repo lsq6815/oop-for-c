@@ -533,8 +533,17 @@ id string_from_cstr(const char *s);                 /* +1；按 strlen 拷贝，
 id string_from_bytes(const char *bytes, size_t len);/* +1；允许内嵌 '\0' */
 const char *string_cstr(id s);                      /* 借出内部 NUL 结尾缓冲区；s 变动或释放后失效 */
 id null_object(void);                               /* Null 永生的单例，+0 */
+
+/* 可选的 ISO C11 _Generic 糖宏（展开后仍调用上面的 C 原语） */
+box(v);          /* 按 v 的静态类型选择 box_*（含 box_ptr），+1 */
+unbox_as(T, obj);/* 按目标类型 T 选择对应的 unbox_*（T 为 void * 时选 unbox_ptr） */
 ```
 
+- `box(v)` 与 `unbox_as(T, obj)` 是纯 C11 `_Generic` 糖宏（位于 `oop_value.h`），不引入编译器扩展，也不改变所有权或转换语义。两者支持的类型集合**严格一一对应**（外加别名到底层类型的 typedef，如 `size_t`、`int64_t`），共 12 种：`bool`、`short`/`unsigned short`、`int`/`unsigned int`、`long`/`unsigned long`、`long long`/`unsigned long long`、`float`、`double`、`void *`（对应 `box_ptr`/`unbox_ptr`）。
+  - 字符串**不进入**自动装箱/拆箱宏：`string_from_cstr`/`string_from_bytes` 是拷贝构造（+1），而 `string_cstr` 是借出内部缓冲区视图（生命周期受修改/释放约束），两者不具备 `box_*`/`unbox_*` 那样的对称值语义，字符串显式走专用入口。窄整型 `char`/`signed char`/`unsigned char` 同样不进入宏（装箱升宽、拆箱窄化策略不对称），需要时显式强转或调 `box_int`/`box_uint`。
+  - 未列出的类型（如 `long double`、`id` 对象、非 `void *` 的具体指针类型、`char *`）在**编译期**因 `_Generic` 无匹配分支而报错，不做隐式猜测。
+  - `box(v)` 所有分支返回值都是 **+1**（与对应 `box_*` 一致），`v` 只求值一次（`_Generic` 控制表达式本身不求值）。注意 `NULL` 若展开为 `0` 会匹配 `int` 得到整数 `0`，若展开为 `((void *)0)` 则得到空地址 `Pointer`；对象空值应显式使用 `nil` 或 `null_object()`。
+  - `unbox_as(T, obj)` 的转换规则、非 `Number`/`Pointer` 或 `nil` 的 abort 行为完全等同于所选 `unbox_*` 函数，`obj` 只求值一次。
 - Number 内部存储三档：`KIND_SIGNED`（`long long`）、`KIND_UNSIGNED`（`unsigned long long`）、`KIND_DOUBLE`（`double`）。`box_bool` 存为有符号 0/1；`box_short/box_int/box_long/box_llong` 归有符号；无符号版本归无符号；`box_float` 转成 double 存，`box_double` 直接存，`box_long double` 不提供。
 - 类型检查：`unbox_*` 接收非 Number（包括 nil）→ 终止并报告；`unbox_ptr` 接收非 Pointer（包括 nil）→ 终止；`string_cstr` 接收非 String（包括 nil）→ 终止。`box_ptr(NULL)` 是合法的 Pointer（装箱空指针），与 nil 不同。
 - 拆箱转换规则（确定、不依赖 C 未定义行为）：
@@ -724,7 +733,7 @@ id null_object(void);                               /* Null 永生的单例，+0
 - String 容量增长策略自定；必须始终维持末尾 `'\0'`；`string_cstr` 返回的指针在下一次修改或释放前有效。
 - 内部源文件如何拆分、内部结构体命名、诊断文本的具体措辞自定；诊断必须包含足够定位信息（如类名/选择器名）。
 - 测试可以按需增加只读 introspection 的内部/公开辅助函数，但不得破坏 6.4 的 API 约定。
-- 除 `send`/`sendSuper` 的可变参数外不使用任何编译器扩展；第一版不需要任何宏糖（`##__VA_ARGS__` 不使用）。
+- 除 `send`/`sendSuper` 的可变参数外不使用任何编译器扩展；`##__VA_ARGS__` 与 `__VA_OPT__` 均不使用。公开宏仅限展开到既有 C 原语的薄糖宏（`nil`、`sel`，以及使用 ISO C11 `_Generic` 的 `box`/`unbox_as`），核心实现不依赖宏糖。
 
 ## 7. 项目结构、构建与测试
 

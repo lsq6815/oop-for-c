@@ -246,6 +246,8 @@ def cmd_docs(_files: list) -> int:
             file=sys.stderr,
         )
         return 1
+    # Doxygen may fail to create a nested OUTPUT_DIRECTORY when its parent build/ is absent.
+    os.makedirs(ROOT / "build" / "docs", exist_ok=True)
     return run_cmd([exe, str(ROOT / "docs" / "Doxyfile")])
 
 

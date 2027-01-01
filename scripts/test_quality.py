@@ -107,16 +107,17 @@ class PipelineTests(unittest.TestCase):
 
     def test_cmd_docs_invokes_doxygen_on_project_config(self) -> None:
         with mock.patch.object(quality, "find_tool", return_value="/usr/bin/doxygen") as find, (
-            mock.patch.object(quality, "run_cmd", return_value=0)
-        ) as run:
+            mock.patch.object(quality.os, "makedirs")
+        ) as makedirs, mock.patch.object(quality, "run_cmd", return_value=0) as run:
             self.assertEqual(quality.cmd_docs([]), 0)
             find.assert_called_once_with("DOXYGEN", "doxygen")
+            makedirs.assert_called_once_with(quality.ROOT / "build" / "docs", exist_ok=True)
             run.assert_called_once_with(["/usr/bin/doxygen", str(quality.ROOT / "docs" / "Doxyfile")])
 
     def test_cmd_docs_propagates_doxygen_exit_code(self) -> None:
         with mock.patch.object(quality, "find_tool", return_value="doxygen"), (
-            mock.patch.object(quality, "run_cmd", return_value=3)
-        ):
+            mock.patch.object(quality.os, "makedirs")
+        ), mock.patch.object(quality, "run_cmd", return_value=3):
             self.assertEqual(quality.cmd_docs([]), 3)
 
     def test_cmd_docs_missing_doxygen_fails_with_hint(self) -> None:

@@ -160,7 +160,9 @@ After finalization no more fields can be added, but methods can still be added o
 | Path | Contents |
 |---|---|
 | `include/oop/oop.h` | The only public header: types, class globals, runtime API, boxing and string entry points |
-| `src/` | Runtime and base classes (`runtime.c`, `send.c`, `object.c`, `autorelease_pool.c`, `boxing.c`, `number.c`, `pointer.c`, `null.c`, `string.c`, `array.c`, `dictionary.c`) plus private `oop_internal.h` |
+| `src/oop_internal.h` | Private structs and internal helpers shared by `src/core/` and `src/stdlib/` |
+| `src/core/` | OOP runtime core: `runtime.c`, `send.c`, `object.c`, `autorelease_pool.c` |
+| `src/stdlib/` | Built-in value types and containers: `boxing.c`, `number.c`, `pointer.c`, `null.c`, `string.c`, `array.c`, `dictionary.c` |
 | `tests/` | Self-written test harness and 100+ test cases, including abort-in-subprocess cases and an independent black-box QA suite |
 | `bench/` | Self-written C11 microbenchmark harness and benchmark cases for Core API, Runtime, utility classes and composite scenarios |
 | `examples/person_demo.c` | Complete end-to-end demo using only the public header |

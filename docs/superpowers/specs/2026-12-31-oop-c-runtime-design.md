@@ -730,14 +730,14 @@ id null_object(void);                               /* Null 永生的单例，+0
 
 ```
 include/oop/oop.h          # 唯一公开头文件
-src/oop_internal.h         # 私有结构体与内部函数声明
-src/runtime.c              # 初始化、驻留表、类/元类/方法/属性、finalize、查找
-src/send.c                 # send / sendSuper
-src/object.c               # Object、ObjectMeta 的方法、alloc/init、引用计数、dealloc、weak
-src/boxing.c               # Number 装箱拆箱与数值规则
-src/number.c / pointer.c / null.c
-src/string.c / array.c / dictionary.c
-src/autorelease_pool.c
+src/oop_internal.h         # 私有结构体与内部函数声明（core 与 stdlib 共享）
+src/core/runtime.c         # 初始化、驻留表、类/元类/方法/属性、finalize、查找
+src/core/send.c            # send / sendSuper
+src/core/object.c          # Object、ObjectMeta 的方法、alloc/init、引用计数、dealloc、weak
+src/core/autorelease_pool.c
+src/stdlib/boxing.c        # Number 装箱拆箱与数值规则
+src/stdlib/number.c / pointer.c / null.c
+src/stdlib/string.c / array.c / dictionary.c
 tests/...                  # 单元测试（一个或多个可执行文件，用 CTest 注册）
 examples/person_demo.c     # 完整示例
 CMakeLists.txt

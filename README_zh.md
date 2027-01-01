@@ -160,7 +160,9 @@ int main(void) {
 | 路径 | 内容 |
 |---|---|
 | `include/oop/oop.h` | 唯一公开头文件：类型、类全局变量、运行时 API、装箱和 String 入口 |
-| `src/` | 运行时与基础类（`runtime.c`、`send.c`、`object.c`、`autorelease_pool.c`、`boxing.c`、`number.c`、`pointer.c`、`null.c`、`string.c`、`array.c`、`dictionary.c`）以及私有 `oop_internal.h` |
+| `src/oop_internal.h` | `src/core/` 与 `src/stdlib/` 共享的私有结构体与内部函数声明 |
+| `src/core/` | OOP 运行时核心：`runtime.c`、`send.c`、`object.c`、`autorelease_pool.c` |
+| `src/stdlib/` | 内置值类型与容器：`boxing.c`、`number.c`、`pointer.c`、`null.c`、`string.c`、`array.c`、`dictionary.c` |
 | `tests/` | 自写测试驱动、100+ 个测试用例（含“预期中止”的子进程用例）和独立黑盒 QA 套件 |
 | `bench/` | 自写 C11 基准驱动，以及 Core API、Runtime、工具类和复合场景的基准用例 |
 | `examples/person_demo.c` | 只用公开头文件完成的端到端示例 |

@@ -48,7 +48,7 @@ ctest --test-dir build --output-on-failure
 ./build/oop_demo.exe        # POSIX: ./build/oop_demo
 ```
 
-- `CMakeLists.txt` uses `file(GLOB CONFIGURE_DEPENDS src/*.c tests/*.c)`, so new `src/*.c` or `tests/*.c` files are picked up after reconfiguring. When `examples/person_demo.c` exists, an `oop_demo` target is built and registered with CTest.
+- `CMakeLists.txt` uses `file(GLOB CONFIGURE_DEPENDS ...)` for `src/core/*.c`, `src/stdlib/*.c`, and `tests/*.c`, so new `.c` files in those directories are picked up after reconfiguring. When `examples/person_demo.c` exists, an `oop_demo` target is built and registered with CTest.
 - Changes to library code must add or update tests and run the full `ctest` (it takes about 15–20 seconds because of the abort-child tests). If the visible behavior changes, run `oop_demo` manually as well. Never claim completion after only a single test passes.
 
 ## Code Quality Tooling
@@ -79,8 +79,8 @@ ctest --test-dir build --output-on-failure
 
 ## Code Style and Modification Notes
 
-- Split files by responsibility (`src/<class>.c` owns its class and `oop_<class>_install()`). Public declarations belong in `include/oop/oop.h`; private structs and helpers belong in `src/oop_internal.h` or as `static` inside the `.c` file.
-- Built-in installers are called in order by `src/runtime.c::oop_runtime_init` (object, autorelease_pool, number, pointer, null, string, array, dictionary). A new built-in module must add both the declaration and the call.
+- Split files by responsibility: runtime core files live in `src/core/` (`runtime.c`, `send.c`, `object.c`, `autorelease_pool.c`); built-in value types and containers live in `src/stdlib/` (`<class>.c` owns its class and `oop_<class>_install()`). Public declarations belong in `include/oop/oop.h`; private structs and helpers belong in `src/oop_internal.h` (shared by both subdirectories) or as `static` inside the `.c` file.
+- Built-in installers are called in order by `src/core/runtime.c::oop_runtime_init` (object, autorelease_pool, number, pointer, null, string, array, dictionary). A new built-in module must add both the declaration and the call.
 - Strings are mutable byte strings (length + trailing `'\0'`, embedded NULs allowed, UTF-8 passed through). Containers are mutable-only. `Dictionary` copies keys on insertion and retains values; keys and values must not be `nil` (use the `Null` singleton to box emptiness).
 - `Number` is one class with three tagged storage kinds (signed 64 / unsigned 64 / double); equality and hash are mathematical and consistent across kinds. Boxing, unboxing, and conversion rules are in design section 6.8.
 - New or changed diagnostics go through `oop_fatal` (which adds the `oop: ` prefix) and include enough locating information (class name, selector name, etc.).

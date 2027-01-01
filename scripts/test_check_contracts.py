@@ -127,6 +127,107 @@ class RepoInvariantTests(unittest.TestCase):
         self.assertEqual(cc.check_imp_typedef(good_imp), [])
         self.assertTrue(cc.check_imp_typedef(good_imp.replace("Method cmd", "Method _cmd")))
 
+    def test_sugar_header_include_rules(self) -> None:
+        self.assertEqual(cc.SUGAR_PUBLIC_HEADER_INCLUDE, "oop_sugar/oop_sugar.h")
+        for rel in ("tests/a.c", "src/core/a.c", "include/oop_sugar/oop_sugar.h"):
+            self.assertEqual(cc.check_source_text(rel, "#include <oop_sugar/oop_sugar.h>\n"), [], rel)
+            self.assertEqual(cc.check_source_text(rel, '#include "oop_sugar/oop_sugar.h"\n'), [], rel)
+        self.assertEqual(cc.check_source_text("tests/sugar/a.c", '#include "test_harness.h"\n'), [])
+        self.assertTrue(cc.check_source_text("tests/a.c", "#include <oop_sugar/private.h>\n"))
+        self.assertTrue(cc.check_source_text("tests/a.c", '#include "sub/oop_sugar.h"\n'))
+        self.assertTrue(cc.check_source_text("tests/a.c", "#include <oop/oop_array.h>\n"))
+        self.assertTrue(
+            cc.check_source_text("include/oop_sugar/oop_sugar.h", "#ifdef _WIN32\n#endif\n")
+        )
+
+    def test_dual_suite_test_registration_valid_cases(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tests = root / "tests"
+            tests.mkdir()
+            (tests / "test_core.c").write_text(
+                "void oop_register_alpha_tests(void) { }\n", encoding="utf-8"
+            )
+            (tests / "test_main.c").write_text(
+                "void oop_register_alpha_tests(void);\n"
+                "static void register_all_tests(void) {\n"
+                "    oop_register_alpha_tests();\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            # No tests/sugar directory: legacy core-only tree must still pass.
+            self.assertEqual(cc.check_test_registration(root), [])
+
+            sugar = tests / "sugar"
+            sugar.mkdir()
+            (sugar / "test_sugar.c").write_text(
+                "void oop_register_sugar_alpha_tests(void) { }\n", encoding="utf-8"
+            )
+            (sugar / "test_main.c").write_text(
+                "void oop_register_sugar_alpha_tests(void);\n"
+                "static void register_all_tests(void) {\n"
+                "    oop_register_sugar_alpha_tests();\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(cc.check_test_registration(root), [])
+
+    def test_sugar_suite_registration_missing_from_sugar_main(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tests = root / "tests"
+            sugar = tests / "sugar"
+            sugar.mkdir(parents=True)
+            (tests / "test_main.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+            (sugar / "test_sugar.c").write_text(
+                "void oop_register_sugar_missing_tests(void) { }\n", encoding="utf-8"
+            )
+            (sugar / "test_main.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+            errors = cc.check_test_registration(root)
+            self.assertTrue(errors, errors)
+            self.assertTrue(any("tests/sugar/" in e for e in errors), errors)
+
+    def test_cross_suite_test_registration_caught(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tests = root / "tests"
+            sugar = tests / "sugar"
+            sugar.mkdir(parents=True)
+            (tests / "test_core.c").write_text(
+                "void oop_register_alpha_tests(void) { }\n", encoding="utf-8"
+            )
+            (sugar / "test_sugar.c").write_text(
+                "void oop_register_sugar_alpha_tests(void) { }\n", encoding="utf-8"
+            )
+            (tests / "test_main.c").write_text(
+                "void oop_register_alpha_tests(void);\n"
+                "void oop_register_sugar_alpha_tests(void);\n"
+                "static void register_all_tests(void) {\n"
+                "    oop_register_alpha_tests();\n"
+                "    oop_register_sugar_alpha_tests();\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            (sugar / "test_main.c").write_text(
+                "void oop_register_sugar_alpha_tests(void);\n"
+                "void oop_register_alpha_tests(void);\n"
+                "static void register_all_tests(void) {\n"
+                "    oop_register_sugar_alpha_tests();\n"
+                "    oop_register_alpha_tests();\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            self.assertTrue(cc.check_test_registration(root))
+
+    def test_sugar_dir_without_main_reports_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tests = root / "tests"
+            sugar = tests / "sugar"
+            sugar.mkdir(parents=True)
+            (tests / "test_main.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+            self.assertTrue(cc.check_test_registration(root))
+
     def test_imp_typedef_found_in_public_subheader(self) -> None:
         good_imp = "typedef id (*IMP)(id self, Method cmd, const id *args, size_t argc);"
         with tempfile.TemporaryDirectory() as tmp:

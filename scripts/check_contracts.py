@@ -16,6 +16,7 @@ STD_C11_HEADERS = frozenset({
     "string.h", "tgmath.h", "time.h", "uchar.h", "wchar.h", "wctype.h",
 })
 PUBLIC_HEADER_INCLUDE = "oop/oop.h"
+SUGAR_PUBLIC_HEADER_INCLUDE = "oop_sugar/oop_sugar.h"
 
 _INCLUDE_ANGLE_RE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*<([^>\r\n]+)>', re.M)
 _INCLUDE_QUOTE_RE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*"([^"\r\n]+)"', re.M)
@@ -164,12 +165,15 @@ def check_source_text(rel_path: str, raw_text: str) -> list:
 
     for m in _INCLUDE_ANGLE_RE.finditer(no_comments):
         header = m.group(1).strip()
-        if header not in STD_C11_HEADERS and header != PUBLIC_HEADER_INCLUDE:
+        if header not in STD_C11_HEADERS and header not in (
+            PUBLIC_HEADER_INCLUDE,
+            SUGAR_PUBLIC_HEADER_INCLUDE,
+        ):
             found.append((m.start(), f"header <{header}> is not an allowed C11/public header"))
 
     for m in _INCLUDE_QUOTE_RE.finditer(no_comments):
         header = m.group(1).strip()
-        if header == PUBLIC_HEADER_INCLUDE:
+        if header in (PUBLIC_HEADER_INCLUDE, SUGAR_PUBLIC_HEADER_INCLUDE):
             continue
         if "/" in header or "\\" in header or header.startswith(".."):
             found.append((m.start(), f'quoted include "{header}" must not use a path or ..'))
@@ -217,13 +221,11 @@ def _read_utf8(path: Path) -> str:
         return fh.read()
 
 
-def check_test_registration(root: Path) -> list:
-    """Verify every oop_register_*_tests definition is declared and called in test_main.c."""
-    root = Path(root)
-    tests_dir = root / "tests"
-    main_path = tests_dir / "test_main.c"
+def _check_suite_registration(tests_dir: Path, main_path: Path, label: str) -> list:
+    """Check one test suite directory against its own test_main.c."""
+    main_label = f"{label}/test_main.c"
     if not tests_dir.is_dir() or not main_path.is_file():
-        return ["tests: test_main.c or tests/ directory is missing"]
+        return [f"{label}: test_main.c or {label}/ directory is missing"]
 
     definitions = {}
     for path in sorted(tests_dir.glob("test_*.c")):
@@ -232,7 +234,7 @@ def check_test_registration(root: Path) -> list:
         code = strip_c_comments(_read_utf8(path))
         for m in _TEST_DEF_RE.finditer(code):
             name = m.group(1)
-            definitions[name] = f"tests/{path.name}:{_line_of(code, m.start())}"
+            definitions[name] = f"{label}/{path.name}:{_line_of(code, m.start())}"
 
     main_code = strip_c_comments(_read_utf8(main_path))
     declared = {m.group(1) for m in _TEST_DECL_RE.finditer(main_code)}
@@ -242,13 +244,26 @@ def check_test_registration(root: Path) -> list:
     for name in sorted(definitions):
         loc = definitions[name]
         if name not in declared:
-            errors.append(f"{loc}: {name} is not declared in tests/test_main.c")
+            errors.append(f"{loc}: {name} is not declared in {main_label}")
         if name not in called:
-            errors.append(f"{loc}: {name} is not called in tests/test_main.c")
+            errors.append(f"{loc}: {name} is not called in {main_label}")
     for name in sorted(declared - set(definitions)):
-        errors.append(f"tests/test_main.c:1: {name} is declared/called but has no test definition")
+        errors.append(f"{main_label}:1: {name} is declared/called but has no test definition")
     for name in sorted(called - set(definitions)):
-        errors.append(f"tests/test_main.c:1: {name}() is called but has no test definition")
+        errors.append(f"{main_label}:1: {name}() is called but has no test definition")
+    return errors
+
+
+def check_test_registration(root: Path) -> list:
+    """Verify test registrations separately for core tests/ and optional tests/sugar/."""
+    root = Path(root)
+    core_dir = root / "tests"
+    errors = _check_suite_registration(core_dir, core_dir / "test_main.c", "tests")
+    sugar_dir = core_dir / "sugar"
+    if sugar_dir.is_dir():
+        errors.extend(
+            _check_suite_registration(sugar_dir, sugar_dir / "test_main.c", "tests/sugar")
+        )
     return errors
 
 

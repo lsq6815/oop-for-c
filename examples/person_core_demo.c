@@ -1,5 +1,8 @@
 /*
- * person_demo.c - an end-to-end tour of the OOP-for-C runtime.
+ * person_core_demo.c - pure-core end-to-end tour (build target: oop_demo_core).
+ *
+ * Sugar counterpart: examples/person_sugar_demo.c (target: oop_demo_sugar).
+ * Side-by-side diff: git diff --no-index examples/person_core_demo.c examples/person_sugar_demo.c
  *
  * Everything in this file goes through the single public header <oop/oop.h>:
  * the Animal/Person class hierarchy is assembled at runtime from classes,

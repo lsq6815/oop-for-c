@@ -8,6 +8,7 @@ file(GLOB OOP_SOURCES CONFIGURE_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/src/core/*.c"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/stdlib/*.c")
 file(GLOB OOP_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.c")
+file(GLOB OOP_SUGAR_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/sugar/*.c")
 file(GLOB OOP_BENCH_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/bench/*.c")
 
 add_library(oop STATIC ${OOP_SOURCES})
@@ -25,6 +26,16 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
   target_compile_options(oop_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
 endif()
 add_test(NAME oop_tests COMMAND oop_tests)
+
+add_executable(oop_sugar_tests ${OOP_SUGAR_TEST_SOURCES} "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_harness.c")
+target_link_libraries(oop_sugar_tests PRIVATE oop)
+target_include_directories(oop_sugar_tests PRIVATE tests)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+  target_compile_options(oop_sugar_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endif()
+add_test(NAME oop_sugar_tests COMMAND oop_sugar_tests)
+
+set_tests_properties(oop_tests oop_sugar_tests PROPERTIES RESOURCE_LOCK oop_abort_child_log)
 
 if(OOP_BENCH_SOURCES)
   add_executable(oop_bench ${OOP_BENCH_SOURCES})

@@ -18,6 +18,7 @@ void oop_register_array_tests(void);
 void oop_register_dictionary_tests(void);
 void oop_register_integration_tests(void);
 void oop_register_qa_tests(void);
+void oop_register_core_header_purity_tests(void);
 
 /* Wall-clock seconds using C11 timespec_get when the C library provides it;
  * MinGW's MSVCRT target lacks it, so fall back to standard clock(). */
@@ -57,6 +58,7 @@ static void register_all_tests(void) {
     oop_register_dictionary_tests();
     oop_register_integration_tests();
     oop_register_qa_tests();
+    oop_register_core_header_purity_tests();
 }
 
 int main(int argc, char **argv) {

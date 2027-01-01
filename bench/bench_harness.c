@@ -58,6 +58,8 @@ static const char *group_title(OopBenchGroup group) {
         return "Utility classes";
     case OOP_BENCH_GROUP_COMPOSITE:
         return "Composite scenarios";
+    case OOP_BENCH_GROUP_SUGAR:
+        return "Sugar comparison";
     default:
         return "Unknown";
     }

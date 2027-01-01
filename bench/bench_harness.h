@@ -7,7 +7,8 @@ typedef enum {
     OOP_BENCH_GROUP_CORE = 0,
     OOP_BENCH_GROUP_RUNTIME,
     OOP_BENCH_GROUP_UTILITY,
-    OOP_BENCH_GROUP_COMPOSITE
+    OOP_BENCH_GROUP_COMPOSITE,
+    OOP_BENCH_GROUP_SUGAR
 } OopBenchGroup;
 
 /*
@@ -29,6 +30,7 @@ void oop_bench_register_core(void);
 void oop_bench_register_runtime(void);
 void oop_bench_register_utility(void);
 void oop_bench_register_composite(void);
+void oop_bench_register_sugar(void);
 void oop_bench_set_machine(int enabled);
 
 int bench_run_all(void);

@@ -22,6 +22,7 @@ int main(int argc, char **argv) {
     oop_bench_register_runtime();
     oop_bench_register_utility();
     oop_bench_register_composite();
+    oop_bench_register_sugar();
 
     return bench_run_all();
 }

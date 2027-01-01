@@ -155,6 +155,67 @@ int main(void) {
 - **弱引用**：`weak` 是属性修饰：setter 不 retain；目标销毁时字段自动变成 `nil`。持有者 `dealloc` 时会把自己的弱槽从目标链表上摘除。
 - **失败处理**：找不到选择器、非法属性/方法操作、索引越界、参数类型不符、过度释放、池误用等都会打印 `oop:` 诊断并中止。没有异常机制，也没有错误码返回。
 
+## 可选语法糖
+
+日常发消息可以用一层**独立的纯头文件语法糖**：`<oop_sugar/oop_sugar.h>`（位于 `include/oop_sugar/oop_sugar.h`）。它**不会**被 `<oop/oop.h>` 包含，也完全不改动核心 runtime——每个宏都只是 `send` 或现有 C 入口的薄包装，MRC 所有权语义与手写 `send` 完全一致。
+
+总共 33 个宏，分两层：
+
+- **小写通用糖**：`retain`、`release`、`autorelease`、`retain_count`、`copy`、`description`、`hash`、`equal`、`is_kind_of`、`is_member_of`、`responds_to`，以及 `Null` 单例入口 `null()`（不用 `NULL()` 是为了避开 `<stddef.h>` 的标准宏 `NULL`）。
+- **大写内建选择子映射**：严格按真实选择子单词命名（`OBJECT_ALLOC`、`OBJECT_NEW`、`OBJECT_INIT`、`ARRAY_*`、`DICT_*`、`STRING_*`），外加配对的池语句宏 `POOL_NEW` 与 `POOL_DRAIN`。
+
+谓词直接返回 C 的 `bool`，计数/长度返回 `size_t`（`hash` 和 `retain_count` 返回 `unsigned long long`）。下标参数（如 `ARRAY_OBJECT_AT_INDEX`、`STRING_BYTE_AT`）直接收原生 C 的 `size_t`，糖内部自动装箱并在调用后立即 `release` 临时索引对象（既不泄漏 +1，也不往 pool 里攒垃圾）。多参数宏的参数顺序严格跟选择子一致——注意 `DICT_SET_OBJECT_FOR_KEY(dict, value, key)` 是**先 value 后 key**。
+
+```c
+#include <oop/oop.h>
+#include <oop_sugar/oop_sugar.h>
+
+/* 原生写法： */
+send(arr, sel("addObject:"), item);
+id elem = send(arr, sel("objectAtIndex:"), box_int(0)); /* box_int 是 +1，还得手动 release */
+
+/* 用糖（需处于活跃 pool 内）： */
+ARRAY_ADD_OBJECT(arr, item);
+id elem2 = ARRAY_OBJECT_AT_INDEX(arr, 0); /* 原生 size_t 下标，内部装箱用完即释放 */
+if (equal(elem2, item)) {                 /* 直接拿到 C bool，无需 unbox */
+    /* ... */
+}
+
+/* Dictionary 参数顺序与选择子一致：先 value 后 key */
+DICT_SET_OBJECT_FOR_KEY(dict, item, key);
+id found = DICT_OBJECT_FOR_KEY(dict, key); /* +0 借用引用 */
+(void)found;
+```
+
+用 `POOL_NEW;` / `POOL_DRAIN;` 建池不用自己想 pool 变量名；要把结果带出池生命周期时，用 `retain`/`copy` 保留到外层变量即可（这里用 `copy` 返回 +1 独立对象）：
+
+```c
+id make_greeting(void) {
+    id result = nil;
+    {
+        POOL_NEW;
+        id prefix = string_from_cstr("Hello, "); /* +1 */
+        autorelease(prefix);                     /* 交给当前池接管 +1 */
+        id name = string_from_cstr("Ada");       /* +1 */
+        autorelease(name);
+
+        id text = copy(prefix); /* +1 独立 String */
+        STRING_APPEND_STRING(text, name);
+        result = text; /* 保留这份 +1，池 drain 后依然有效 */
+        POOL_DRAIN;
+    }
+    return result; /* 调用方拿到 +1 结果，用完自行 release */
+}
+```
+
+使用糖之前记住三条规则：
+
+1. **非 `nil` 标量调用需要活跃 pool。** 标量糖（`equal`、`hash`、`ARRAY_COUNT`、`STRING_LENGTH` 等）底层的选择子内部会 autorelease 一个装箱 `Number`，因此对非 `nil` 接收者调用时必须有活跃 `AutoreleasePool`。`nil` 接收者不会执行 IMP，无需 pool 也会安全返回 `nil` / `0` / `false`。
+2. **池宏成对且同作用域。** `POOL_NEW;` 和 `POOL_DRAIN;` 写在同一个 `{ ... }` 块里配对；嵌套池各自套一层 `{ ... }`，顺序的多个池也各套一层块。同一作用域多写一次 `POOL_DRAIN;` 是安全空操作（局部句柄已被置为 `nil`）。
+3. **不要在 `POOL_NEW;` 与 `POOL_DRAIN;` 之间用 `return` 或 `goto` 跳出块。** 纯 ISO C11 宏无法拦截提前返回；跳过 `POOL_DRAIN` 会把池留在栈顶，之后外层池 `drain` 时会触发 `oop_fatal` 中止。
+
+完整 33 个宏的对照表见 `docs/api/sugar.md`（Doxygen 站点中的 `api_sugar` 页面）和中文设计文档 `docs/superpowers/specs/2027-01-01-oop-sugar-design.md`。
+
 ## API 文档
 
 项目使用 [Doxygen](https://www.doxygen.com/) 生成 API 文档站，并在每次推送到 `main` 且涉及头文件或文档改动时自动发布到 GitHub Pages：**https://lsq6815.github.io/oop-for-c/**（Pull Request 只做文档构建校验，不部署）。文档内容为英文。
@@ -178,7 +239,9 @@ cmake --build build --target docs
 
 | 路径 | 内容 |
 |---|---|
-| `include/oop/oop.h` | 伞头（umbrella header）——用户唯一需要包含的头文件（`<oop/oop.h>`），统一引入下面的领域子头 |
+| `include/oop/oop.h` | 核心伞头（umbrella header，`<oop/oop.h>`），统一引入下面的领域子头，绝不包含语法糖 |
+| `include/oop_sugar/oop_sugar.h` | 可选独立语法糖头（`<oop_sugar/oop_sugar.h>`）——33 个基于 `send` 与现有 C 入口的薄宏 |
+| `tests/sugar/` | 独立的语法糖测试套件（独立 `test_main.c` 与模块），单独编译为 `oop_sugar_tests` |
 | `include/oop/oop_types.h`、`oop_class.h`、`oop_method.h`、`oop_property.h`、`oop_message.h`、`oop_value.h` | 按领域拆分的公开声明子头（类型/IMP/常量、类与生命周期、选择器与方法、属性、`send`、装箱与 String 入口），均含 Doxygen 注释；由 `oop.h` 包含，外部不直接包含 |
 | `docs/Doxyfile` | Doxygen 配置：输出到 `build/docs/html`，警告视为错误 |
 | `docs/api/` | 收进 Doxygen 站点的英文 selector 手册与 MRC/内存规则页面 |
@@ -191,14 +254,14 @@ cmake --build build --target docs
 | `scripts/` | Bash 与 PowerShell 运行脚本：构建、以 `--machine` 运行并格式化测试/基准输出 |
 | `docs/superpowers/specs/2026-12-31-oop-c-runtime-design.md` | 完整设计文档 |
 | `docs/superpowers/plans/2026-12-31-oop-c-runtime.md` | 实现计划与任务说明 |
-| `CMakeLists.txt` | 构建 `oop`、`oop_tests`、`oop_demo`、`oop_bench` |
+| `CMakeLists.txt` | 构建 `oop`、`oop_tests`、`oop_sugar_tests`、`oop_demo`、`oop_bench` |
 | `AGENTS.md` | 给在本仓库工作的编码 agent 的规则 |
 | `README.md` | 英文 README |
 
 ## 设计说明与限制
 
 - **第一版范围**：单线程运行时（无原子操作、无锁）；只用 C11 标准库；不用编译器扩展或平台 API；无第三方依赖。
-- **明确的非目标**：异常、动态方法解析/转发、ARC、不可变/可变两套容器、Unicode 码点或字素簇索引（String 是末尾带 NUL 的字节串，UTF-8 原样透传）、语法宏或声明式类定义表。
+- **明确的非目标**：异常、动态方法解析/转发、ARC、不可变/可变两套容器、Unicode 码点或字素簇索引（String 是末尾带 NUL 的字节串，UTF-8 原样透传），以及声明式类定义表或必需的宏 DSL（仅提供可选的消息包装糖头 `<oop_sugar/oop_sugar.h>`）。
 - **手动内存管理**：强引用环会泄漏，需要用 weak 字段或手动断开。`Property` 中的 strong/copy 字段由 `Object` 的 `dealloc` 自动释放；自定义 `dealloc` 必须调用父类（`sendSuper(self, cmd, sel("dealloc"))`）。
 - **重入语义**：`Array`/`Dictionary` 会调用用户回调的只读操作（`isEqual:`、`hash`、`description`、`copy`）先对元素/条目做带 retain 的快照，因此回调中可以安全地修改容器，结果反映调用开始时的状态。Dictionary 的查找/修改类方法若在键回调期间检测到同一字典被重入修改，会以 `oop:` 诊断明确中止。
 - **文档语言**：设计文档和实现计划使用中文；代码和标识符使用英文。`README_zh.md` 是本文档的中文版。

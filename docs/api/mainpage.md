@@ -34,6 +34,8 @@ The documentation has two complementary parts:
   - @ref api_string — mutable byte `String` methods and C entry points.
   - @ref api_array — mutable ordered `Array` methods and reentrancy guarantees.
   - @ref api_dictionary — mutable `Dictionary` methods, key contracts, and callback mutation guard.
+  - @ref api_sugar — optional macro syntax sugar in `<oop_sugar/oop_sugar.h>` (standalone header,
+    lowercase common wrappers, uppercase built-in mappings, and paired pool macros).
 
 ## Design highlights
 

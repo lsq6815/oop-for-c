@@ -155,6 +155,87 @@ After finalization no more fields can be added, but methods can still be added o
 - **Weak references.** `weak` is a property attribute: the setter does not retain, and the field becomes `nil` when the target is deallocated. A holder's `dealloc` unlinks its weak slots.
 - **Failures.** Unrecognized selectors, invalid property/method operations, out-of-range indices, wrong argument types, over-release, and misuse of pools abort with an `oop:` diagnostic. There are no exceptions and no returning error codes.
 
+## Optional syntax sugar
+
+For everyday messaging, an optional header-only macro layer lives in a separate public header,
+`<oop_sugar/oop_sugar.h>` (`include/oop_sugar/oop_sugar.h`). It is never included by `<oop/oop.h>`, and
+it does not touch or change the core runtime in any way — every macro is a thin wrapper over `send`
+(or an existing C entry point) with identical MRC semantics.
+
+It provides 33 macros in two layers:
+
+- **Lowercase common message sugar** (`retain`, `release`, `autorelease`, `retain_count`, `copy`,
+  `description`, `hash`, `equal`, `is_kind_of`, `is_member_of`, `responds_to`, plus `null()` for the
+  `Null` singleton — named `null()` instead of `NULL()` to avoid colliding with standard C `NULL`).
+- **Uppercase built-in selector mappings** using exact selector words (`OBJECT_ALLOC`, `OBJECT_NEW`,
+  `OBJECT_INIT`, `ARRAY_*`, `DICT_*`, `STRING_*`, plus the paired pool statements `POOL_NEW` and
+  `POOL_DRAIN`).
+
+Predicates return C `bool` and counts/lengths return C `size_t` (`hash` and `retain_count` return
+`unsigned long long`). Index arguments (`ARRAY_OBJECT_AT_INDEX`, `STRING_BYTE_AT`, etc.) take native C
+`size_t` values and box/unbox them internally, immediately releasing the temporary index `Number` so
+nothing leaks or accumulates in the pool. For selectors with multiple arguments, parameter order
+matches the selector exactly — note `DICT_SET_OBJECT_FOR_KEY(dict, value, key)` is **value first**.
+
+```c
+#include <oop/oop.h>
+#include <oop_sugar/oop_sugar.h>
+
+/* Raw messaging: */
+send(arr, sel("addObject:"), item);
+id elem = send(arr, sel("objectAtIndex:"), box_int(0)); /* box_int is +1: must also release it! */
+
+/* With sugar (inside an active pool): */
+ARRAY_ADD_OBJECT(arr, item);
+id elem2 = ARRAY_OBJECT_AT_INDEX(arr, 0); /* native size_t index, boxed and released internally */
+if (equal(elem2, item)) {                 /* C bool, no manual unbox */
+    /* ... */
+}
+
+/* Dictionary value order is value first, key second (matching setObject:forKey:): */
+DICT_SET_OBJECT_FOR_KEY(dict, item, key);
+id found = DICT_OBJECT_FOR_KEY(dict, key); /* +0 borrowed */
+(void)found;
+```
+
+Using `POOL_NEW;` / `POOL_DRAIN;` saves naming a pool variable and handles MRC ownership explicitly
+(escaping results are `retain`ed or `copy`ed out before the pool drains):
+
+```c
+id make_greeting(void) {
+    id result = nil;
+    {
+        POOL_NEW;
+        id prefix = string_from_cstr("Hello, "); /* +1 */
+        autorelease(prefix);                     /* pool now owns the +1 */
+        id name = string_from_cstr("Ada");       /* +1 */
+        autorelease(name);
+
+        id text = copy(prefix); /* +1 independent String */
+        STRING_APPEND_STRING(text, name);
+        result = text; /* keep the +1 ownership; escapes safely after POOL_DRAIN */
+        POOL_DRAIN;
+    }
+    return result; /* caller owns +1 result and releases it when done */
+}
+```
+
+Three rules worth knowing before using sugar:
+
+1. **Active pool required for non-`nil` scalar calls.** Scalar helpers (`equal`, `hash`, `ARRAY_COUNT`,
+   `STRING_LENGTH`, etc.) call selectors that autorelease boxed `Number` results internally, so a
+   non-`nil` receiver requires an active `AutoreleasePool`. `nil` receivers never run an IMP and
+   safely return `nil` / `0` / `false` without a pool.
+2. **Pool macro pairing.** Pair `POOL_NEW;` with `POOL_DRAIN;` inside the same `{ ... }` block. Wrap
+   nested pools in their own nested `{ ... }` blocks, and wrap sequential pools in separate blocks.
+   A second `POOL_DRAIN;` in the same block is a safe no-op (the handle was set to `nil`).
+3. **Never `return` or `goto` out between `POOL_NEW;` and `POOL_DRAIN;`.** ISO C11 cannot intercept
+   early function returns in macros; skipping `POOL_DRAIN` leaves the pool on the stack and a later
+   outer drain aborts via `oop_fatal`.
+
+See `docs/api/sugar.md` (published on the Doxygen site under `api_sugar`) and the design spec
+`docs/superpowers/specs/2027-01-01-oop-sugar-design.md` for the full 33-macro mapping table.
+
 ## API documentation
 
 The full reference is built with [Doxygen](https://www.doxygen.com/) and published to GitHub Pages at **https://lsq6815.github.io/oop-for-c/** on every push to `main` that touches headers or docs (pull requests build it as a check without deploying).
@@ -178,7 +259,9 @@ Output goes to `build/docs/html/index.html` (inside `build/`, never committed). 
 
 | Path | Contents |
 |---|---|
-| `include/oop/oop.h` | Umbrella header — the only public header user code needs to include (`<oop/oop.h>`); pulls in the domain sub-headers below |
+| `include/oop/oop.h` | Core umbrella header (`<oop/oop.h>`); pulls in the domain sub-headers below and never includes sugar |
+| `include/oop_sugar/oop_sugar.h` | Optional standalone syntax-sugar header (`<oop_sugar/oop_sugar.h>`) — 33 thin macros over `send` and C entry points |
+| `tests/sugar/` | Isolated sugar test suite (`tests/sugar/test_main.c` + modules), built as `oop_sugar_tests` without affecting `oop_tests` |
 | `include/oop/oop_types.h`, `oop_class.h`, `oop_method.h`, `oop_property.h`, `oop_message.h`, `oop_value.h` | Public declarations split by domain (types/IMP/constants, classes/lifecycle, selectors/methods, properties, `send`, boxing/string entry points) with Doxygen comments; included via `oop.h`, never included directly |
 | `docs/Doxyfile` | Doxygen configuration for HTML generation (`build/docs/html`, warnings as errors) |
 | `docs/api/` | English selector reference and MRC/memory rules pages integrated into the Doxygen site |
@@ -191,14 +274,14 @@ Output goes to `build/docs/html/index.html` (inside `build/`, never committed). 
 | `scripts/` | Bash and PowerShell runners that build, run with `--machine`, and pretty-print test/benchmark output |
 | `docs/superpowers/specs/2026-12-31-oop-c-runtime-design.md` | Full design document (Chinese) |
 | `docs/superpowers/plans/2026-12-31-oop-c-runtime.md` | Implementation plan and task rationale (Chinese) |
-| `CMakeLists.txt` | Builds `oop`, `oop_tests`, `oop_demo` and `oop_bench` |
+| `CMakeLists.txt` | Builds `oop`, `oop_tests`, `oop_sugar_tests`, `oop_demo` and `oop_bench` |
 | `AGENTS.md` | Working rules for coding agents in this repository |
 | `README_zh.md` | Chinese README |
 
 ## Design notes and limitations
 
 - **Scope of this first version:** single-threaded runtime (no atomics or locks), C11 standard library only, no compiler extensions or platform APIs, no third-party dependencies.
-- **Deliberate non-goals:** exceptions, dynamic method resolution/forwarding, ARC, immutable/mutable container pairs, Unicode code-point or grapheme indexing (String is a byte string with a trailing NUL; UTF-8 passes through unchanged), syntax macros or declarative class tables.
+- **Deliberate non-goals:** exceptions, dynamic method resolution/forwarding, ARC, immutable/mutable container pairs, Unicode code-point or grapheme indexing (String is a byte string with a trailing NUL; UTF-8 passes through unchanged), or declarative class tables / required macro DSLs (only the optional message-only `<oop_sugar/oop_sugar.h>` exists).
 - **Memory management is manual.** Reference cycles leak unless broken with a weak field or manual unlinking. `Property` fields with `strong`/`copy` are released automatically by `Object`'s `dealloc`; custom `dealloc` implementations must call `super` (`sendSuper(self, cmd, sel("dealloc"))`).
 - **Reentrancy.** Read-only `Array`/`Dictionary` operations that invoke user callbacks (`isEqual:`, `hash`, `description`, `copy`) take retained snapshots first, so callbacks may safely mutate the container; the result reflects the state at call start. Dictionary lookup/mutation callbacks that reentrantly mutate the same dictionary are detected and fail fast with an `oop:` abort.
 - **Documentation language.** The design and plan documents are in Chinese; code and identifiers are English. `README_zh.md` is the Chinese counterpart of this file.

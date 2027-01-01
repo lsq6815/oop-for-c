@@ -733,7 +733,7 @@ unbox_as(T, obj);/* 按目标类型 T 选择对应的 unbox_*（T 为 void * 时
 - String 容量增长策略自定；必须始终维持末尾 `'\0'`；`string_cstr` 返回的指针在下一次修改或释放前有效。
 - 内部源文件如何拆分、内部结构体命名、诊断文本的具体措辞自定；诊断必须包含足够定位信息（如类名/选择器名）。
 - 测试可以按需增加只读 introspection 的内部/公开辅助函数，但不得破坏 6.4 的 API 约定。
-- 除 `send`/`sendSuper` 的可变参数外不使用任何编译器扩展；`##__VA_ARGS__` 与 `__VA_OPT__` 均不使用。公开宏仅限展开到既有 C 原语的薄糖宏（`nil`、`sel`，以及使用 ISO C11 `_Generic` 的 `box`/`unbox_as`），核心实现不依赖宏糖。
+- 除 `send`/`sendSuper` 的可变参数外不使用任何编译器扩展；`##__VA_ARGS__` 与 `__VA_OPT__` 均不使用。核心伞头 `<oop/oop.h>` 的公开宏仍仅限展开到既有 C 原语的薄糖宏（`nil`、`sel`，以及使用 ISO C11 `_Generic` 的 `box`/`unbox_as`）。唯一授权的宏糖扩展是独立可选头 `<oop_sugar/oop_sugar.h>`（设计见 `docs/superpowers/specs/2027-01-01-oop-sugar-design.md`），它额外提供 33 个薄糖宏（含少量内部 `static inline` 助手、零可变参数宏、不使用 `__VA_ARGS__`/`##__VA_ARGS__`/`__VA_OPT__`），核心实现（`src/core/`、`src/stdlib/`、`liboop` 与 `<oop/oop.h>`）不依赖、不包含任何宏糖。
 
 ## 7. 项目结构、构建与测试
 
